@@ -4,7 +4,11 @@
 
 Email [marketing@incubella.co](mailto:marketing@incubella.co?subject=PullContext%20Local%20security) with the subject **PullContext Local security**. Include the revision, system and tool versions, impact and a minimal example using invented data. Please keep security reports out of public issues. Do not attach a real repository, HTML report, credential, source file or personal information. Ask for a secure transfer method if needed.
 
-During preview, fixes target the latest revision on `staging`. There are no maintained historical versions. Replace an affected copy with a reviewed revision and regenerate reports. Old HTML files contain their own copy of the viewer.
+Security fixes go through `staging` before release on `main`. Only the [latest release](https://github.com/unfederalmarine/PullContext/releases/latest) is maintained. Replace an affected copy and regenerate reports. Each existing HTML file keeps its original viewer.
+
+## Verify a download
+
+Download `PullContext-Local.zip` and `SHA256SUMS` from the same release. From their folder, run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. On Windows, compare the output of `Get-FileHash .\PullContext-Local.zip -Algorithm SHA256` with the checksum. If the hashes differ, discard the download.
 
 ## What runs
 
