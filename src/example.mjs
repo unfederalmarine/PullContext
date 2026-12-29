@@ -99,6 +99,8 @@ function exampleActivity(created, byBranch) {
     releases: [
       { name: '2.8.0', stage: 'staging', time: ago(12), prs: [273, 284],
         checks: [check('Build'), check('Evidence export', 'failed')] },
+      { name: '2.7.0', stage: 'staging', time: ago(14400), prs: [273],
+        checks: [check('Build'), check('Clause comparison')] },
       { name: '2.7.0', stage: 'production', time: ago(12960), prs: [273],
         checks: [check('Build'), check('Clause comparison')] },
     ],

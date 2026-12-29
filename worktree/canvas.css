@@ -1,0 +1,262 @@
+.worktree .branch-map {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  --elevation: 0 0 0 1px var(--line), 0 2px 5px #17172307;
+}
+.worktree .wt-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.worktree .wt-world {
+  display: grid;
+  gap: 32px;
+  margin: auto;
+  padding: 45px 16px 20px;
+  align-items: start;
+  width: max-content;
+}
+.worktree .wt-column {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  min-width: 0;
+}
+.worktree .wt-column > * {
+  border-radius: 11px;
+  box-shadow: var(--elevation);
+  background: var(--surface);
+  padding: 11px 13px;
+  position: relative;
+  min-width: 0;
+}
+.worktree .wt-source,
+.worktree :is(.wt-pull-head, .wt-commit-head, .wt-diff, .wt-hash, .wt-controls, .wt-zoom) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.worktree .wt-source {
+  gap: 11px;
+  margin-bottom: 18px;
+  min-height: 76px;
+}
+.worktree .wt-source-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--strong);
+  background: var(--soft);
+  border-radius: 9px;
+}
+.worktree .wt-copy {
+  min-width: 0;
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.worktree .wt-copy strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.worktree .wt-column > :is(.wt-more, .wt-commit, .wt-none)::before {
+  content: '';
+  position: absolute;
+  top: -18px;
+  left: -15px;
+  width: 15px;
+  height: calc(50% + 18px);
+  border: 1.4px solid var(--lane);
+  border-top: 0;
+  border-right: 0;
+  border-radius: 0 0 0 9px;
+}
+.worktree .wt-column > :is(.wt-commit, .wt-more, .wt-none) {
+  margin-left: 28px;
+  gap: 6px;
+  padding: 9px 12px;
+}
+.worktree .wt-column > .wt-commit:has(+ button)::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 8px);
+  height: calc(50% + 8px);
+  left: -15px;
+  border-left: 1.4px solid var(--lane);
+}
+.worktree .wt-column > .wt-commit:nth-child(2)::before {
+  top: -36px;
+  height: calc(50% + 36px);
+}
+.worktree .wt-column > .wt-source::before,
+.worktree .wt-column > .wt-pull::after {
+  content: attr(data-ref);
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 0;
+  background: var(--subtle);
+  color: var(--muted);
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  font-weight: 550;
+  border-radius: 5px;
+  padding: 4px 6px;
+}
+.worktree .wt-column > .wt-pull::after {
+  content: attr(data-number);
+  background: color-mix(in srgb, var(--lane) 10%, var(--surface));
+  color: var(--lane);
+}
+.worktree .wt-pull {
+  margin-top: 38px;
+}
+.worktree .wt-pull::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  height: 73px;
+  border-left: 1.4px solid var(--lane);
+}
+.worktree .wt-source:has(+ .wt-pull)::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border: 1.4px solid var(--lane);
+  border-radius: 50%;
+  background: var(--surface);
+  z-index: 1;
+}
+.worktree .wt-commit-head svg {
+  color: var(--lane);
+}
+.worktree .wt-commit-head > span:last-child {
+  max-width: 44%;
+}
+.worktree .wt-commit-head > span:nth-child(2) {
+  margin-right: auto;
+}
+.worktree .wt-pull-head {
+  flex-wrap: wrap;
+}
+.worktree .wt-pull-head .ellipsis {
+  max-width: 46%;
+  color: var(--ink);
+}
+.worktree .wt-column button:hover {
+  box-shadow:
+    0 0 0 1px var(--lane),
+    0 4px 12px #11182d10;
+}
+.worktree :is(.wt-pull, .wt-commit) {
+  display: grid;
+  justify-content: stretch;
+  gap: 9px;
+  text-align: left;
+}
+.worktree .wt-pull {
+  padding: 14px 11px 8px;
+}
+.worktree .wt-pull-head {
+  color: var(--lane);
+  font-weight: 560;
+}
+.worktree .wt-pull-head .ui-bdg {
+  margin-left: auto;
+  text-transform: capitalize;
+}
+.worktree .wt-subject {
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 490;
+}
+.worktree .wt-diff {
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--subtle);
+  border-radius: 7px;
+  padding: 8px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.worktree .wt-diff span.added {
+  margin-left: auto;
+}
+.worktree .wt-commit {
+  font-size: 12px;
+}
+.worktree .wt-commit-head {
+  font-size: 11px;
+  color: var(--muted);
+}
+.worktree .wt-commit-head > span:last-child {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.worktree .wt-hash,
+.worktree .wt-none {
+  font-size: 11px;
+  color: var(--muted);
+}
+.worktree .wt-hash svg {
+  color: var(--lane);
+}
+.worktree .wt-more {
+  color: var(--strong);
+  font-size: 12px;
+  gap: 6px;
+}
+.worktree .wt-controls {
+  padding: 12px 20px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.worktree .wt-controls .pager,
+.worktree .wt-zoom {
+  background: var(--surface);
+  box-shadow: var(--elevation);
+  border-radius: 9px;
+  padding: 2px 5px;
+  margin: 0;
+}
+.worktree .wt-zoom {
+  margin-left: auto;
+  gap: 1px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.worktree .wt-zoom span {
+  min-width: 36px;
+  text-align: center;
+}
+@container wt (max-width: 420px) {
+  .worktree .wt-controls {
+    padding: 9px;
+    gap: 4px;
+  }
+  .worktree .wt-controls .ui-icb {
+    --size: 26px;
+  }
+  .worktree .wt-controls .pager,
+  .worktree .wt-zoom {
+    padding: 2px;
+  }
+}

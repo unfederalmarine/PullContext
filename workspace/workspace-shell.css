@@ -1,0 +1,509 @@
+/* The frame owns the viewport. Only the content of each view scrolls. */
+.app.framed {
+  padding: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.app.framed .ui-as-main {
+  justify-content: flex-start;
+  container: workspace / inline-size;
+}
+.app.framed:not(.reference) .stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+}
+.app.framed:not(.reference) .sheet {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.app.framed:not(.reference) .sheet.multi {
+  gap: 0;
+}
+.app.framed:not(.reference) .sheet-head {
+  min-height: 58px;
+  height: 58px;
+  padding: 0 22px;
+  gap: 12px;
+  justify-content: flex-start;
+}
+.app.framed .sheet-head .view-scope {
+  margin-left: auto;
+}
+.shell-title {
+  font-size: 14px;
+  letter-spacing: -0.025em;
+  font-weight: 545;
+  color: var(--ink);
+}
+.shell-mobile-brand {
+  display: none;
+}
+.app.focus .shell-mobile-brand,
+.ui-as-app[data-narrow] .shell-mobile-brand {
+  display: contents;
+}
+.app.focus .shell-title,
+.ui-as-app[data-narrow] .shell-title {
+  display: none;
+}
+.app.framed .ui-as-app[data-narrow] .sheet-head .project {
+  max-width: 40%;
+  font-size: 14px;
+  gap: 6px;
+}
+.ui-as-side[open] ~ .ui-as-main .shell-mobile-brand {
+  display: none;
+}
+.shell-mobile-brand .project {
+  justify-content: flex-start;
+}
+.shell-mobile-brand .project .pullcontext-brand {
+  width: 128px;
+  max-width: 100%;
+}
+.shell-mobile-brand .project .logo {
+  display: none;
+}
+@container workspace (max-width: 359px) {
+  .flow-sheet .shell-mobile-brand .project .pullcontext-brand {
+    display: none;
+  }
+  .flow-sheet .shell-mobile-brand .project .logo {
+    display: block;
+  }
+}
+@container workspace (max-width: 679px) {
+  .dep-title .shell-mobile-brand .project .logo {
+    display: block;
+  }
+}
+.app.framed .layout-options {
+  margin-left: 4px;
+  max-width: 100%;
+}
+.app.framed .layout-options.ui-seg {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  border-radius: 10px;
+}
+.app.framed .ui-as-app:not([data-narrow]):not([data-quiet]) .studio-sheet > .sheet-head {
+  display: none;
+}
+.app.framed
+  .ui-as-app:not([data-narrow]):not([data-quiet])
+  .studio-sheet:not(:has(.agent-canvas, .ui-awl, .queue-view, .rm-view)) {
+  padding-top: 18px;
+}
+.app.framed:not(.reference) .presence {
+  top: 19px;
+  right: 23px;
+}
+.app.framed:not(.reference) .flow {
+  width: min(100%, 1040px);
+  align-self: center;
+  margin: clamp(10px, 4.4dvh, 58px) 0 0;
+}
+.app.framed:not(.reference) .sync-bar + .flow {
+  margin-top: 15px;
+}
+.app.framed.timeline-mode:not(.reference) .flow-sheet {
+  background: radial-gradient(ellipse at center, var(--surface), transparent 96%);
+}
+.app.framed.map-mode.plain {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--muted) 19%, transparent) 0.75px,
+    transparent 0.95px
+  );
+  background-size: 22px 22px;
+  background-position: center;
+}
+.app.framed:not(.reference) .flow .pull-trigger {
+  background: var(--surface);
+  box-shadow:
+    0 0 0 0.75px color-mix(in srgb, var(--line) 85%, transparent),
+    0 2px 4px #00000005;
+}
+.app.framed:not(.reference) .flow .pull-trigger:hover {
+  background: var(--subtle);
+}
+.app.framed:not(.reference) .flow .pull-row.selected .pull-trigger {
+  box-shadow: none;
+}
+.app.framed:not(.reference) .flow .event button:hover {
+  background: var(--surface);
+}
+.app.framed:not(.reference) .flow .flow-head {
+  height: 42px;
+}
+.app.framed:not(.reference) .flow .time-line {
+  background: transparent;
+}
+.app.framed:not(.reference) .sheet > .sync-bar {
+  margin-bottom: 8px;
+  min-height: 28px;
+}
+.app.framed.reference .ui-as-main {
+  justify-content: center;
+}
+.app.framed.reference .stage {
+  width: calc(100% - 48px);
+  height: 87.78dvh;
+}
+.app.framed .toast {
+  bottom: 14px;
+  z-index: 8;
+}
+.app.framed .ui-as-main .sheet .pv-board {
+  padding-top: 6px;
+}
+.app.framed .ui-as-main .sheet .pv-list {
+  padding-top: 4px;
+}
+.app.framed.dependency-mode .dep-title {
+  background: transparent;
+  border: 0;
+  padding-block: 8px;
+  min-height: 58px;
+}
+.app.framed.dependency-mode .dep-toolbar {
+  background: transparent;
+}
+.app.framed.dependency-mode .dep-view > .sync-bar {
+  background: transparent;
+}
+.app.framed.dependency-mode .sheet.dependency-sheet {
+  container: dependency / inline-size;
+}
+.app.framed.dependency-mode
+  .ui-as-app:not([data-narrow]):not([data-quiet])
+  .sheet.dependency-sheet {
+  margin-inline-start: calc(-1 * var(--side-col));
+  width: calc(100% + var(--side-col));
+  flex: none;
+  padding-inline-start: var(--side-col);
+}
+.app.framed .ui-as-app:not([data-narrow]) > .ui-as-side {
+  position: relative;
+  z-index: 2;
+}
+.app.framed
+  .ui-as-app:not([data-narrow]):not([data-quiet])
+  .dependency-sheet
+  .dep-title
+  .shell-title {
+  font-size: 14px;
+}
+.app.framed .ui-as-main .sheet-head .project {
+  min-width: 0;
+}
+.app.framed :is(.an-head, .agent-toolbar, .rp-header) {
+  min-width: 0;
+}
+@container workspace (max-width:800px) {
+  .app.framed:not(.reference) .sheet-head {
+    padding: 0 12px;
+    gap: 6px;
+  }
+}
+@container workspace (max-width:650px) {
+  .app.framed:not(.reference) .presence {
+    top: 17px;
+    right: 16px;
+  }
+  .app.framed:not(.reference) .sheet-head {
+    height: 54px;
+    min-height: 54px;
+  }
+  .app.framed:not(.reference) .flow {
+    margin-top: 12px;
+  }
+  .app.framed:not(.reference) .flow-sheet .project {
+    flex: 1;
+  }
+  .app.framed:not(.reference) .layout-options {
+    margin-left: auto;
+  }
+  .app.framed .presence {
+    display: none;
+  }
+  .app.framed:not(.reference) .sheet.flow-sheet:not(:has(.bm-root)) {
+    width: calc(100% - 12px);
+  }
+  .app.framed:not(.reference) .layout-options .ui-seg__opt {
+    padding-inline: 7px;
+  }
+}
+@container workspace (max-width:440px) {
+  .app.framed .layout-options svg {
+    display: none;
+  }
+  .app.framed.dependency-mode .dep-title {
+    padding-inline: 7px;
+    gap: 5px;
+  }
+  .app.framed .dep-title .dep-divider {
+    display: none;
+  }
+  .app.framed .dep-title .shell-mobile-brand {
+    display: none;
+  }
+  /* A single target opens the drawer on compact dependency layouts. */
+  .app.framed .dep-title .ui-as-icon-btn[aria-haspopup='dialog'] {
+    flex: none;
+    color: var(--ink);
+  }
+  .app.framed .dep-title .ui-as-icon-btn[aria-haspopup='dialog'] svg {
+    display: none;
+  }
+  .app.framed .dep-title .ui-as-icon-btn[aria-haspopup='dialog']::before {
+    content: '';
+    width: 24px;
+    height: 24px;
+    background: currentColor;
+    mask: url('../brand/mark.svg') center / contain no-repeat;
+  }
+  .app.framed.dependency-mode.focus .dep-title .shell-mobile-brand {
+    display: contents;
+  }
+  .app.framed .ui-as-side-open {
+    display: none;
+  }
+}
+@media print {
+  .app.framed .ui-as-app,
+  .app.framed .ui-as-main,
+  .app.framed .stage,
+  .app.framed .sheet {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    width: 100% !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    container-type: normal !important;
+  }
+  .app.framed :is(.ui-as-side, .ui-as-resizer, .sheet-head, .clear) {
+    display: none !important;
+  }
+}
+
+/* Navigation belongs to the floating sidebar in both the wide and rail layouts. */
+.side-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.side-tabs .ui-as-side__item {
+  border-radius: 8px;
+  color: color-mix(in srgb, var(--ink) 88%, var(--surface));
+  font-weight: 460;
+  gap: 10px;
+}
+.side-tabs .ui-as-side__item svg {
+  color: color-mix(in srgb, var(--muted) 81%, var(--ink));
+}
+.side-tabs .ui-as-side__item[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--select);
+  font-weight: 550;
+}
+.side-tabs .ui-as-side__item[aria-pressed='true'] svg {
+  color: var(--strong);
+  stroke-width: 2;
+}
+.ui-as-side__search[data-filtered] {
+  color: var(--strong);
+  box-shadow: 0 0 0 1px var(--strong);
+}
+.ui-as-side__search[data-filtered] svg {
+  color: inherit;
+}
+.side-tabs button:is([data-mode='people'], [data-mode='agents']) {
+  margin-top: 10px;
+}
+.side-tabs + .side-section {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 8px;
+}
+.side-section {
+  margin-top: 4px;
+}
+.side-section > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+  padding: 0 7px;
+  height: 30px;
+  color: var(--faint);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 510;
+  border-radius: 7px;
+  user-select: none;
+}
+.side-section > summary::-webkit-details-marker {
+  display: none;
+}
+.side-section > summary:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.side-section > summary:focus-visible {
+  outline: 2px solid var(--strong);
+  outline-offset: -2px;
+}
+.side-section > summary svg.lucide {
+  width: 13px;
+  height: 13px;
+}
+.side-section:not([open]) > summary svg {
+  transform: rotate(-90deg);
+}
+.side-section .ui-as-side__group {
+  gap: 1px;
+}
+.side-section .ui-as-side__group .ui-as-side__item {
+  height: 30px;
+  font-size: 12.5px;
+}
+.side-section .ui-as-side__item[aria-current='page'] {
+  background: none;
+  color: var(--strong);
+}
+.side-section .ui-as-side__item[aria-current='page'] svg {
+  color: inherit;
+}
+.side-section .ui-as-side__item:hover {
+  background: var(--hover);
+}
+.side-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0;
+  gap: 2px;
+}
+.side-actions .ui-as-icon-btn {
+  width: 31px;
+  height: 31px;
+  color: var(--text);
+}
+.side-actions svg {
+  stroke-width: 1.7;
+}
+.side-account {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.side-account .ui-as-side__item {
+  min-width: 0;
+  flex: 1;
+  min-height: 36px;
+}
+.side-account .ui-icb {
+  flex: none;
+}
+.ui-as-app[data-collapsed] .side-account {
+  flex-direction: column-reverse;
+}
+.ui-as-app[data-collapsed] .side-actions {
+  flex-direction: column;
+  gap: 0;
+}
+.ui-as-app[data-collapsed] .side-actions .ui-as-icon-btn {
+  width: 28px;
+  height: 28px;
+}
+.ui-as-app[data-collapsed] .ui-as-side .side-tabs button {
+  height: 31px;
+}
+.ui-as-app[data-collapsed] .side-tabs button[aria-pressed='true'] {
+  background: var(--soft);
+}
+.ui-as-app[data-narrow] .side-actions .ui-as-icon-btn {
+  width: 40px;
+  height: 40px;
+}
+.ui-as-app[data-narrow] .side-section > summary,
+.ui-as-app[data-narrow] .side-section .ui-as-side__item {
+  height: 38px;
+}
+@media (min-width: 901px) and (max-height: 884px) {
+  .ui-as-side .ui-as-side__nav {
+    margin-block: 6px 4px;
+  }
+  .ui-as-side__nav .side-tabs button {
+    height: 28px;
+  }
+  .side-tabs button:is([data-mode='people'], [data-mode='agents']) {
+    margin-top: 6px;
+  }
+  .side-tabs + .side-section {
+    margin-top: 8px;
+    padding-top: 4px;
+  }
+  .side-section > summary,
+  .side-section .ui-as-side__group .ui-as-side__item {
+    height: 27px;
+  }
+}
+@media (max-height: 700px) {
+  .ui-as-side {
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .ui-as-side__nav {
+    flex: none;
+    overflow: visible;
+  }
+  .ui-as-side__head {
+    flex: none;
+  }
+}
+
+/* Keep organization choices in a compact Affect menu, including on the rail. */
+.ui-as-side .org-switcher {
+  --ui-dm-glow: var(--hover);
+  --ui-dm-surface: var(--surface);
+  --ui-dm-shadow: 0 0 0 1px var(--line), 0 8px 24px -8px #1016232b;
+}
+.org-switcher .ui-dm__panel {
+  font-size: 13px;
+  letter-spacing: -0.015em;
+}
+.org-switcher .ui-dm__item {
+  min-height: 34px;
+}
+.org-switcher .ui-dm__item[aria-checked='true'] .ui-dm__text {
+  font-weight: 540;
+}
+.org-switcher .ui-dm__check,
+.org-switcher .org-project {
+  color: var(--strong);
+}
+.org-switcher .org-studio {
+  color: color-mix(in srgb, #9764d7 80%, var(--ink));
+}
+.org-switcher .project > .lucide-chevron-down {
+  transition: transform 160ms ease;
+}
+.org-switcher .project[aria-expanded='true'] > .lucide-chevron-down {
+  transform: rotate(180deg);
+}
+@media (pointer: coarse) {
+  .org-switcher .ui-dm__item { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .org-switcher .project > .lucide-chevron-down { transition: none; }
+}

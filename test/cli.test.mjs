@@ -247,6 +247,9 @@ test('offline viewer carries the project and font notices and excludes network d
   assert.ok(html.includes('https://polyformproject.org/licenses/noncommercial/1.0.0/'))
   assert.ok(html.includes('SIL OPEN FONT LICENSE Version 1.1'))
   assert.doesNotMatch(html, /(?:src|href)\s*=\s*["'](?:https?:)?\/\//i)
+  for (const name of readdirSync(new URL('../licenses/', import.meta.url))) {
+    assert.ok(html.includes('<summary>licenses/' + name + '</summary>'))
+  }
   assert.match(html, /font-src data:/)
   assert.match(html, /data:font\/woff2;base64,/)
 })

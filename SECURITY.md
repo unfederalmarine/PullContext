@@ -10,6 +10,8 @@ During preview, fixes target the latest revision on `staging`. There are no main
 
 Use trusted local checkouts, current Node.js, Git and a browser you trust. Local runs with your permissions. It is not a sandbox for unknown repositories. Keep tools on a trusted PATH. The sample uses fictional data and needs no Git installation.
 
+The viewer ships prebuilt. React, icons, styles, illustrations and fonts are embedded in each HTML report. Running Local does not install packages. For development, `npm ci --ignore-scripts` can contact the package registry to install locked build dependencies. Review dependency changes and rebuild the viewer from trusted source before distributing it.
+
 For real checkouts, the reader invokes Git directly with fixed options. It disables lazy fetches, transports, hooks, external diffs and text conversion. It reads committed history, without changing the working tree or contacting a remote. Git may process local file contents internally to compute counts. The reader does not export source files, patches, email fields, remote URLs or uncommitted edits.
 
 The report includes the project directory name, branches, commit and parent IDs, author display names, timestamps, subjects, changed paths, line counts and supplied activity. A title or path can still contain a secret. Import only the [documented fields](docs/guide.md) and avoid pasting sensitive text. Format validation cannot identify every secret.
