@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   BookOpen,
   Bot,
+  Bookmark,
   ChartNoAxesCombined,
   ChevronDown,
   ClipboardCheck,
@@ -42,7 +43,11 @@ import { Insights } from '../insights/Insights'
 import { Roadmap } from './Maps'
 import { Dependencies } from './Dependencies'
 import { Details, Patterns, type Panel } from './Details'
-import { data } from './data'
+import { byNumber, data } from './data'
+import { defaultStyle, Display } from './display'
+import { useBookmarks } from './bookmarks'
+import { Appearance, backgrounds, colors } from './Appearance'
+import './preferences.css'
 import './local.css'
 
 const tabs = [
@@ -73,7 +78,7 @@ const groups = [
   ['Failing checks', CircleAlert, open.filter((p) => p.checks.some((c) => c.status === 'failed'))],
 ] as const
 const viewport = matchMedia('(max-width: 900px)')
-const backgrounds = ['plain', 'dots', 'grid', 'sky']
+
 function App() {
   const [mode, setMode] = useState(route)
   const [narrow, resize] = useState(viewport.matches)
@@ -82,6 +87,10 @@ function App() {
   const [drawer, showDrawer] = useState(false)
   const [dark, setDark] = useState(false)
   const [bg, setBg] = useState(0)
+  const [customizing, customize] = useState(false)
+  const [color, accent] = useState(0)
+  const [display, setDisplay] = useState(defaultStyle)
+  const saved = useBookmarks().flatMap((id) => byNumber.get(id) ?? [])
   const [query, setQuery] = useState('')
   const [panels, setPanels] = useState<Panel[]>([])
   const [past, setPast] = useState<Mode[]>([])
@@ -103,6 +112,7 @@ function App() {
   function navigate(next: Mode, back = false) {
     showDrawer(false)
     setPanels([])
+    customize(false)
     setQuery('')
     if (next === mode) return
     if (!back) setPast((items) => [...items.slice(-32), mode])
@@ -267,6 +277,14 @@ function App() {
                     {rows.length}
                   </button>
                 ))}
+                <button
+                  className="ui-as-side__item"
+                  onClick={() => inspect({ kind: 'group', label: 'Bookmarks', rows: saved })}
+                >
+                  <Bookmark />
+                  <span>Bookmarks</span>
+                  {saved.length}
+                </button>
               </div>
             </details>
             <button
@@ -302,7 +320,10 @@ function App() {
             label="Change background"
             size="sm"
             icon={<Paintbrush />}
-            onClick={() => setBg((bg + 1) % backgrounds.length)}
+            onClick={() => {
+              showDrawer(false)
+              customize(true)
+            }}
           />
           <IconButton
             label={dark ? 'Light mode' : 'Dark mode'}
@@ -341,93 +362,115 @@ function App() {
     </aside>
   )
   return (
-    <div
-      className={[
-        'app framed',
-        backgrounds[bg],
-        mode === 'canvas' ? 'map-mode' : 'timeline-mode',
-        dark ? 'dark' : '',
-        focus ? 'focus' : '',
-      ].join(' ')}
-    >
+    <Display.Provider value={display}>
       <div
-        className="ui-as-app"
-        data-narrow={narrow || undefined}
-        data-collapsed={rail || undefined}
-        data-quiet={focus || undefined}
+        data-compact={display.compact || undefined}
+        data-dashed={display.dashed || undefined}
+        style={{ '--accent': colors[color] } as React.CSSProperties}
+        className={[
+          'app framed',
+          backgrounds[bg],
+          mode === 'canvas' ? 'map-mode' : 'timeline-mode',
+          dark ? 'dark' : '',
+          focus ? 'focus' : '',
+        ].join(' ')}
       >
-        {!narrow && !focus && sidebar}
-        {narrow && (
-          <dialog
-            className="ls-drawer"
-            aria-label="Navigation"
-            ref={drawerRef}
-            onCancel={() => showDrawer(false)}
-            onClick={(e) => {
-              if (e.target === drawerRef.current) showDrawer(false)
-            }}
-          >
-            {sidebar}
-          </dialog>
-        )}
-        <main className="ui-as-main" data-view={mode}>
-          {(focus || narrow) && (
-            <div className="ls-mobile">
-              <IconButton
-                size="sm"
-                label={focus ? 'Exit focus mode' : 'Open navigation'}
-                icon={<PanelLeftOpen />}
-                onClick={() => (focus ? setFocus(false) : showDrawer(true))}
+        <div
+          className="ui-as-app"
+          data-narrow={narrow || undefined}
+          data-collapsed={rail || undefined}
+          data-quiet={focus || undefined}
+        >
+          {!narrow && !focus && sidebar}
+          {narrow && (
+            <dialog
+              className="ls-drawer"
+              aria-label="Navigation"
+              ref={drawerRef}
+              onCancel={() => showDrawer(false)}
+              onClick={(e) => {
+                if (e.target === drawerRef.current) showDrawer(false)
+              }}
+            >
+              {sidebar}
+            </dialog>
+          )}
+          <main className="ui-as-main" data-view={mode}>
+            {(focus || narrow) && (
+              <div className="ls-mobile">
+                <IconButton
+                  size="sm"
+                  label={focus ? 'Exit focus mode' : 'Open navigation'}
+                  icon={<PanelLeftOpen />}
+                  onClick={() => (focus ? setFocus(false) : showDrawer(true))}
+                />
+                <img src={wordmark} alt="PullContext" />
+                {data.activity.pulls.length > 0 && (
+                  <button
+                    className="ls-open-count"
+                    onClick={() => inspect({ kind: 'group', label: 'Open PRs', rows: open })}
+                    title="Open pull requests in this snapshot"
+                  >
+                    {open.length} open
+                  </button>
+                )}
+                <small>
+                  <LockKeyhole size={12} />
+                  {data.demo ? 'Demo' : 'Offline'}
+                </small>
+              </div>
+            )}
+            {(focus || narrow) && query && (
+              <button className="ls-clear" onClick={() => setQuery('')}>
+                Clear search <X size={14} />
+              </button>
+            )}
+            {mode === 'timeline' || mode === 'canvas' ? (
+              <Worktree
+                {...props}
+                view={mode}
+                onView={navigate}
+                settings={() => inspect({ kind: 'branches' })}
               />
-              <img src={wordmark} alt="PullContext" />
-              {data.activity.pulls.length > 0 && (
-                <button
-                  className="ls-open-count"
-                  onClick={() => inspect({ kind: 'group', label: 'Open PRs', rows: open })}
-                  title="Open pull requests in this snapshot"
-                >
-                  {open.length} open
-                </button>
-              )}
-              <small>
-                <LockKeyhole size={12} />
-                {data.demo ? 'Demo' : 'Offline'}
-              </small>
-            </div>
+            ) : mode === 'roadmap' ? (
+              <Roadmap {...props} />
+            ) : mode === 'dependencies' ? (
+              <Dependencies {...props} />
+            ) : mode === 'patterns' ? (
+              <Patterns {...props} />
+            ) : mode === 'agents' ||
+              mode === 'workload' ||
+              mode === 'reports' ||
+              mode === 'analytics' ? (
+              <Insights {...props} mode={mode} />
+            ) : (
+              <Views {...props} onQuery={setQuery} key={mode} mode={mode} />
+            )}
+          </main>
+          {customizing && (
+            <Appearance
+              bg={bg}
+              choose={setBg}
+              color={color}
+              accent={accent}
+              update={setDisplay}
+              dark={dark}
+              theme={setDark}
+              close={() => customize(false)}
+            />
           )}
-          {(focus || narrow) && query && (
-            <button className="ls-clear" onClick={() => setQuery('')}>
-              Clear search <X size={14} />
-            </button>
+          {panel && (
+            <Details
+              panel={panel}
+              inspect={inspect}
+              close={() => setPanels([])}
+              back={panels.length > 1 ? () => setPanels((p) => p.slice(0, -1)) : undefined}
+              {...actions}
+            />
           )}
-          {mode === 'timeline' || mode === 'canvas' ? (
-            <Worktree {...props} view={mode} onView={navigate} />
-          ) : mode === 'roadmap' ? (
-            <Roadmap {...props} />
-          ) : mode === 'dependencies' ? (
-            <Dependencies {...props} />
-          ) : mode === 'patterns' ? (
-            <Patterns {...props} />
-          ) : mode === 'agents' ||
-            mode === 'workload' ||
-            mode === 'reports' ||
-            mode === 'analytics' ? (
-            <Insights {...props} mode={mode} />
-          ) : (
-            <Views {...props} key={mode} mode={mode} />
-          )}
-        </main>
-        {panel && (
-          <Details
-            panel={panel}
-            inspect={inspect}
-            close={() => setPanels([])}
-            back={panels.length > 1 ? () => setPanels((p) => p.slice(0, -1)) : undefined}
-            {...actions}
-          />
-        )}
+        </div>
       </div>
-    </div>
+    </Display.Provider>
   )
 }
 createRoot(document.getElementById('app')!).render(<App />)

@@ -14,7 +14,7 @@
   overscroll-behavior: contain;
 }
 .worktree .wt-world {
-  display: grid;
+  display: flex;
   gap: 32px;
   margin: auto;
   padding: 45px 16px 20px;
@@ -42,9 +42,22 @@
   gap: 7px;
   min-width: 0;
 }
+.worktree .wt-leaves {
+  display: grid;
+}
+.worktree .wt-fork {
+  display: block;
+  overflow: visible;
+  position: relative;
+}
 .worktree .wt-source {
+  margin: 0 auto;
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: var(--elevation);
+  position: relative;
   gap: 11px;
-  margin-bottom: 18px;
   min-height: 76px;
 }
 .worktree .wt-source-icon {
@@ -94,11 +107,11 @@
   left: -15px;
   border-left: 1.4px solid var(--lane);
 }
-.worktree .wt-column > .wt-commit:nth-child(2)::before {
+.worktree .wt-column > .wt-commit:first-child::before {
   top: -36px;
   height: calc(50% + 36px);
 }
-.worktree .wt-column > .wt-source::before,
+.worktree .wt-source::before,
 .worktree .wt-column > .wt-pull::after {
   content: attr(data-ref);
   position: absolute;
@@ -118,28 +131,8 @@
   background: color-mix(in srgb, var(--lane) 10%, var(--surface));
   color: var(--lane);
 }
-.worktree .wt-pull {
-  margin-top: 38px;
-}
-.worktree .wt-pull::before {
-  content: '';
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  height: 73px;
-  border-left: 1.4px solid var(--lane);
-}
-.worktree .wt-source:has(+ .wt-pull)::after {
-  content: '';
-  position: absolute;
-  bottom: -4px;
-  left: calc(50% - 3px);
-  width: 6px;
-  height: 6px;
-  border: 1.4px solid var(--lane);
-  border-radius: 50%;
-  background: var(--surface);
-  z-index: 1;
+.worktree .wt-source + .wt-leaves {
+  margin-top: 35px;
 }
 .worktree .wt-commit-head svg {
   color: var(--lane);
@@ -258,5 +251,19 @@
   .worktree .wt-controls .pager,
   .worktree .wt-zoom {
     padding: 2px;
+  }
+}
+
+.worktree .wt-zoom button > span {
+  display: block;
+}
+.worktree .wt-controls .pager {
+  min-height: 32px;
+  padding-inline: 10px;
+}
+@container wt (max-width: 570px) {
+  .worktree .flow-head .base-tag {
+    max-width: 58px;
+    padding-inline: 4px;
   }
 }

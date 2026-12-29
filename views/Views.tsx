@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,7 +16,7 @@ import {
   GitPullRequestClosed,
   GitPullRequestDraft,
   Inbox,
-  LockKeyhole,
+  Heart,
   MessageCircleMore,
   Search,
   Users,
@@ -35,8 +35,6 @@ import {
   indexSnapshot,
   matches,
   open,
-  ready,
-  reviews,
   reviewTime,
   signal,
   states,
@@ -47,6 +45,18 @@ import {
   type Snapshot,
   type Status,
 } from './model'
+import { useBookmarks } from '../workspace/bookmarks'
+import {
+  PriorityButton,
+  BookmarkButton,
+  ReviewTools,
+  useReviews,
+  editReview,
+  type Bucket,
+} from './ReviewTools'
+import { PullBrief } from './PullBrief'
+import { Presets } from './Presets'
+import { blockers, lastActivity, latestMerge, linkedCommits, fileCounts } from './pulls'
 import './views.css'
 
 const titles = {
@@ -62,6 +72,8 @@ type Props = {
   query: string
   onCommit: (id: string) => void
   onPull: (number: number) => void
+  onFile: (path: string) => void
+  onQuery: (query: string) => void
 }
 type Context = Props & { index: ReturnType<typeof indexSnapshot> }
 
@@ -232,6 +244,7 @@ export function Views(props: Props) {
   )
 }
 
+let commitBookmarks = new Set<string>()
 function Work(ctx: Context) {
   const { index, mode, query } = ctx
   const [source, setSource] = useState<'pulls' | 'commits'>(
@@ -239,16 +252,42 @@ function Work(ctx: Context) {
   )
   const [filter, setFilter] = useState<'all' | 'open' | 'merged' | 'saved'>('all')
   const board = useRef<HTMLDivElement>(null)
-  const [saved, setSaved] = useState(session(ctx.data).bookmarks)
+  const [saved, setSaved] = useState(commitBookmarks)
+  const bookmarked = useBookmarks()
+  const [showEmpty, setShowEmpty] = useState(false)
+  const [member, chooseMember] = useState('')
+  const [label, chooseLabel] = useState('')
+  const labels = [...new Set(index.pulls.flatMap((p) => p.labels ?? []))].sort()
+  const reset = () => {
+    setFilter('all')
+    chooseMember('')
+    chooseLabel('')
+  }
   const isPR = source === 'pulls'
   const card = mode === 'board'
   const filtered = isPR ? index.findPulls(query) : index.findCommits(query)
   const key = (item: Commit | Pull) => ('id' in item ? item.id : '#' + item.number)
   const items = filtered.filter((item) => {
-    if (filter === 'saved') return saved.has(key(item))
+    if (
+      member &&
+      ('state' in item
+        ? item.author !== member &&
+          !item.reviewers?.includes(member) &&
+          item.mergedBy !== member &&
+          !index.authors.get(item.number)?.includes(member)
+        : item.author !== member)
+    )
+      return false
+    if (label && 'state' in item && !item.labels?.includes(label)) return false
+    if (filter === 'saved')
+      return 'state' in item ? bookmarked.includes(item.number) : saved.has(item.id)
     if (filter === 'merged') return 'state' in item && item.state === 'merged'
     return filter === 'all' || ('state' in item ? open(item) : item.parents.length > 1)
   })
+  if (isPR)
+    (items as Pull[]).sort(
+      filter === 'merged' ? latestMerge : (a, b) => lastActivity(b) - lastActivity(a),
+    )
   function render(item: Commit | Pull) {
     const id = key(item)
     const pinned = saved.has(id)
@@ -260,7 +299,7 @@ function Work(ctx: Context) {
           const next = new Set(saved)
           if (pinned) next.delete(id)
           else next.add(id)
-          session(ctx.data).bookmarks = next
+          commitBookmarks = next
           setSaved(next)
         }}
       />
@@ -278,9 +317,16 @@ function Work(ctx: Context) {
       lanes.get(lane)!.push(item)
     }
   }
-  const columns = [...lanes].filter(([, stack]) => stack.length)
+  const populated = [...lanes].filter(([, stack]) => stack.length)
+  const empty = [...lanes].filter(
+    ([lane, stack]) =>
+      !stack.length &&
+      filter !== 'merged' &&
+      (filter !== 'open' || (lane !== 'closed' && lane !== 'merged')),
+  )
+  const columns = showEmpty ? populated.concat(empty) : populated
   const columnTitle = (lane: string) => (isPR ? statuses[lane as Status] : lane)
-  const groupKey = source + filter + query
+  const groupKey = JSON.stringify([source, filter, query, member, label])
   return (
     <>
       <header className="pv-toolbar">
@@ -292,7 +338,7 @@ function Work(ctx: Context) {
               value={source}
               onChange={(e) => {
                 setSource(e.target.value === 'commits' ? 'commits' : 'pulls')
-                setFilter('all')
+                reset()
               }}
             >
               <option value="pulls">Pull requests</option>
@@ -304,6 +350,50 @@ function Work(ctx: Context) {
           <span>Git commits</span>
         )}
         <Badge tone="info">{items.length}</Badge>
+        <Presets
+          current={{ source, filter, member, label, query }}
+          apply={(preset) => {
+            setSource(preset.source)
+            setFilter(preset.filter)
+            chooseMember(preset.member)
+            chooseLabel(preset.label)
+            ctx.onQuery(preset.query)
+          }}
+        />
+        {index.people.length > 1 && (
+          <label className="pv-select">
+            <select
+              aria-label="Filter by person"
+              value={member}
+              onChange={(e) => chooseMember(e.target.value)}
+            >
+              <option value="">All people</option>
+              {index.people
+                .filter((person) => isPR || person.commits.length)
+                .map((person) => (
+                  <option key={person.name} value={person.name}>
+                    {person.name}
+                  </option>
+                ))}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+        )}
+        {isPR && labels.length > 0 && (
+          <label className="pv-select">
+            <select
+              aria-label="Filter by label"
+              value={label}
+              onChange={(e) => chooseLabel(e.target.value)}
+            >
+              <option value="">All labels</option>
+              {labels.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+        )}
         {columns.length > 1 && (
           <label className="pv-select">
             <select
@@ -328,6 +418,16 @@ function Work(ctx: Context) {
             <ChevronDown size={14} />
           </label>
         )}
+        {empty.length > 0 && items.length > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={showEmpty}
+            onClick={() => setShowEmpty(!showEmpty)}
+          >
+            {showEmpty ? 'Hide empty columns' : 'Show ' + count(empty.length, 'empty column')}
+          </Button>
+        )}
         <SegmentedControl
           size="sm"
           aria-label="Filter work"
@@ -343,7 +443,7 @@ function Work(ctx: Context) {
       </header>
       {!items.length ? (
         <div className="pv-empty">
-          {filter === 'saved' && !saved.size ? (
+          {filter === 'saved' && !(isPR ? bookmarked.length : saved.size) ? (
             <EmptyState
               bare
               icon={<Bookmark />}
@@ -351,7 +451,7 @@ function Work(ctx: Context) {
               text="Bookmark an item to find it here."
             />
           ) : (
-            <NoMatches reset={filter !== 'all' ? () => setFilter('all') : undefined} />
+            <NoMatches reset={filter !== 'all' || member || label ? reset : undefined} />
           )}
         </div>
       ) : card ? (
@@ -368,14 +468,15 @@ function Work(ctx: Context) {
                   <Badge tone={isPR ? tones[state] : 'neutral'}>{stack.length}</Badge>
                 </h3>
                 <Batch items={stack}>{render}</Batch>
+                {!stack.length && <p className="pv-vacant">No pull requests</p>}
               </section>
             )
           })}
         </div>
       ) : (
         <div key={groupKey} className="pv-list">
-          {filter === 'merged' && (
-            <p className="pv-note">Newest opened first. Merge dates are unavailable.</p>
+          {filter === 'merged' && items.some((p) => 'state' in p && p.mergedAt == null) && (
+            <p className="pv-note">PRs without a merge date appear last, by opening date.</p>
           )}
           <Batch items={items}>{render}</Batch>
         </div>
@@ -402,11 +503,24 @@ function WorkItem({
   const p = 'number' in item ? item : null
   const title = 'title' in item ? item.title : item.subject
   const id = 'id' in item ? item.id.slice(0, 7) : '#' + item.number
-  const authorNames = p ? index.authors.get(p.number)! : [commit!.author]
-  const date = 'time' in item ? item.time : item.openedAt
-  const byline = p ? p.branch : commit!.author
+  const authorNames = p ? (p.author ? [p.author] : index.authors.get(p.number)!) : [commit!.author]
+  const changes = useMemo(
+    () => fileCounts(p ? linkedCommits(p, index.byId) : [commit!]),
+    [item, index],
+  )
+  const diff =
+    changes.text > 0 ? (
+      <span className="pv-diff" title="Lines in linked commits">
+        <span>+{changes.added}</span> <span>−{changes.removed}</span>
+      </span>
+    ) : null
+  const date = 'time' in item ? item.time : (item.mergedAt ?? lastActivity(item))
+  const byline = p ? (p.author ?? p.branch) : commit!.author
   const portraits = authorNames.length ? (
-    <span className="pv-portraits" title={'Commit authors · ' + authorNames.join(', ')}>
+    <span
+      className="pv-portraits"
+      title={(p?.author ? 'PR author · ' : 'Commit authors · ') + authorNames.join(', ')}
+    >
       {authorNames.slice(0, card ? 3 : 1).map((name) => (
         <Portrait key={name} name={name} size={card ? 24 : 33} demo={data.demo} />
       ))}
@@ -442,38 +556,58 @@ function WorkItem({
             {!card && <span>· {id}</span>}
           </span>
         </span>
+        {p && card && (
+          <span className="pv-labels">
+            <span className="pv-cut" title={p.branch}>
+              {p.branch}
+              {p.targetBranch && ' → ' + p.targetBranch}
+            </span>
+            {p.labels?.map((name, i) => (
+              <span className="pb-label" key={i}>
+                {name}
+              </span>
+            ))}
+          </span>
+        )}
         {p && !card && <StatusBadge state={status(p)} />}
         <span className="pv-stats">
           {p ? (
             <>
               <Checks pull={p} />
-              <span>{count(p.commits.length, 'commit')}</span>
+              {diff ?? <span>{count(p.commits.length, 'commit')}</span>}
+              {!!p.reviewers?.length && (
+                <span className="pv-portraits" title={'Reviewers · ' + p.reviewers.join(', ')}>
+                  {p.reviewers.slice(0, 3).map((name) => (
+                    <Portrait key={name} name={name} demo={data.demo} size={21} />
+                  ))}
+                  {p.reviewers.length > 3 && <span>+{p.reviewers.length - 3}</span>}
+                </span>
+              )}
             </>
           ) : (
             commit && (
               <>
-                <span>{count(commit.files.length, 'file')}</span>
-                {!!commit.files.length && (
-                  <span className="pv-diff">
-                    <span>+{commit.files.reduce((total, f) => total + f.added, 0)}</span>{' '}
-                    <span>−{commit.files.reduce((total, f) => total + f.removed, 0)}</span>
-                  </span>
-                )}
+                <span>{changes.merges ? 'Merge commit' : count(commit.files.length, 'file')}</span>
+                {diff}
               </>
             )
           )}
         </span>
         {!card && age}
       </button>
-      <IconButton
-        size="sm"
-        className="pv-pin"
-        icon={<Bookmark size={15} fill={pinned ? 'currentColor' : 'none'} />}
-        label={(pinned ? 'Remove bookmark ' : 'Bookmark ') + id}
-        title={pinned ? 'Remove bookmark' : 'Bookmark'}
-        pressed={pinned}
-        onClick={toggle}
-      />
+      {p ? (
+        <BookmarkButton number={p.number} />
+      ) : (
+        <IconButton
+          size="sm"
+          className="pv-pin"
+          icon={<Bookmark size={15} fill={pinned ? 'currentColor' : 'none'} />}
+          label={(pinned ? 'Remove bookmark ' : 'Bookmark ') + id}
+          title={pinned ? 'Remove bookmark' : 'Bookmark'}
+          pressed={pinned}
+          onClick={toggle}
+        />
+      )}
     </div>
   )
 }
@@ -502,15 +636,34 @@ function CommitRows({ commits, onCommit }: { commits: Commit[]; onCommit: Props[
 function Directory({ query, data, index, onCommit, onPull }: Context) {
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState('')
+  const [role, setRole] = useState('all')
   const people = index.people.filter(
-    (person) => matches(query, person.name) && matches(search, person.name),
+    (person) =>
+      matches(query, person.name) &&
+      matches(search, person.name) &&
+      (role === 'all' ||
+        (role === 'open' ? person.authored.some(open) : person.reviewing.some(open))),
   )
   return (
     <>
       <header className="pv-toolbar">
         <h1>People</h1>
-        <span role="status">{count(people.length, 'author')}</span>
-        <SearchBox label="Find an author" value={search} set={setSearch} />
+        <span role="status">{count(people.length, 'contributor')}</span>
+        {index.pulls.some((p) => p.author || p.reviewers?.length) && (
+          <label className="pv-select">
+            <select
+              aria-label="Filter by role"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+            >
+              <option value="all">All roles</option>
+              <option value="open">Open PR authors</option>
+              <option value="review">Open PR reviewers</option>
+            </select>
+            <ChevronDown size={14} />
+          </label>
+        )}
+        <SearchBox label="Find a contributor" value={search} set={setSearch} />
       </header>
       <div className="pv-directory">
         <Batch items={people} key={search + query}>
@@ -528,15 +681,28 @@ function Directory({ query, data, index, onCommit, onPull }: Context) {
                         {name}
                       </span>
                       <span>
-                        Last commit <Age start={commits[0].time} now={data.created} />
+                        {commits.length ? (
+                          <>
+                            Last commit <Age start={commits[0].time} now={data.created} />
+                          </>
+                        ) : (
+                          'Imported activity'
+                        )}
                       </span>
                     </span>
                   </button>
                   <div className="pv-work">
                     <span>{count(commits.length, 'commit')}</span>
-                    {!!index.pulls.length && (
+                    {pulls.length > 0 && (
                       <span>
-                        {count(pulls.length, 'linked PR')} · {pulls.filter(open).length} open
+                        {pulls.some((p) => p.author || p.reviewers?.length) ? (
+                          <>
+                            Author on {member.authored.filter(open).length} open · Reviewer on{' '}
+                            {member.reviewing.filter(open).length}
+                          </>
+                        ) : (
+                          count(pulls.length, 'linked PR')
+                        )}
                       </span>
                     )}
                   </div>
@@ -562,6 +728,15 @@ function Directory({ query, data, index, onCommit, onPull }: Context) {
                         >
                           <GitPullRequest size={15} />#{p.number}
                           <span className="pv-cut">{p.title}</span>
+                          <small>
+                            {[
+                              p.author === name && 'Author',
+                              p.reviewers?.includes(name) && 'Reviewer',
+                              p.mergedBy === name && 'Merged',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || 'Contributor'}
+                          </small>
                         </button>
                       )}
                     </Batch>
@@ -572,83 +747,34 @@ function Directory({ query, data, index, onCommit, onPull }: Context) {
             )
           }}
         </Batch>
-        {!people.length && <NoMatches reset={search ? () => setSearch('') : undefined} />}
+        {!people.length && (
+          <NoMatches
+            reset={
+              search || role !== 'all'
+                ? () => {
+                    setSearch('')
+                    setRole('all')
+                  }
+                : undefined
+            }
+          />
+        )}
       </div>
     </>
   )
 }
 
-type Bucket = 'inbox' | 'later' | 'done'
 const bucketLabels = { inbox: 'Return to inbox', later: 'Review later', done: 'Mark done' }
 
-// Retain private UI choices across navigation in this document. No storage APIs.
-type Session = { bookmarks: Set<string>; triage: Map<number, Bucket>; notes: Map<number, string> }
-const sessions = new WeakMap<Snapshot, Session>()
-function session(data: Snapshot) {
-  let current = sessions.get(data)
-  if (!current) {
-    current = { bookmarks: new Set(), triage: new Map(), notes: new Map() }
-    sessions.set(data, current)
-  }
-  return current
-}
-
 function PullSummary({ ctx, pull }: { ctx: Context; pull: Pull }) {
-  const commits = pull.commits
-    .flatMap((id) => ctx.index.byId.get(id) ?? [])
-    .sort((a, b) => b.time - a.time)
-  const missing = pull.commits.length - commits.length
-  const authors = ctx.index.authors.get(pull.number)!
+  const commits = linkedCommits(pull, ctx.index.byId)
   return (
     <>
-      <div className="pv-line pv-wrap">
-        <GitBranch size={15} />
-        <span className="pv-full-branch">{pull.branch}</span>
-        <span>Opened {new Date(pull.openedAt).toLocaleDateString()}</span>
-      </div>
+      <PullBrief pull={pull} onPull={ctx.onPull} onFile={ctx.onFile} />
       <div className="pv-tools">
-        <div className="pv-line pv-wrap">
-          <strong>{reviews[pull.review]}</strong>
-          <span>{reviewTime(pull, ctx.data.created)}</span>
-        </div>
-        <div className="pv-line">
-          <strong>Checks</strong>
-          <Checks pull={pull} />
-        </div>
-        {pull.checks.map((check, i) => (
-          <div key={i} className="pv-line">
-            <span>{check.name}</span>
-            <Badge
-              tone={
-                check.status === 'failed'
-                  ? 'danger'
-                  : check.status === 'passed'
-                    ? 'success'
-                    : 'warning'
-              }
-            >
-              {check.status === 'failed'
-                ? 'Failed'
-                : check.status === 'passed'
-                  ? 'Passed'
-                  : 'Pending'}
-            </Badge>
-          </div>
-        ))}
-      </div>
-      <div className="pv-tools">
-        <div className="pv-line">
-          <strong>
-            {pull.commits.length ? count(pull.commits.length, 'commit') : 'No commits linked'}
-          </strong>
-          <span className="pv-portraits" title={'Commit authors · ' + authors.join(', ')}>
-            {authors.slice(0, 5).map((name) => (
-              <Portrait key={name} name={name} demo={ctx.data.demo} />
-            ))}
-            {authors.length > 5 && <span>+{authors.length - 5}</span>}
-          </span>
-        </div>
-        {missing > 0 && <p>{count(missing, 'commit')} outside this snapshot</p>}
+        <strong>
+          {pull.commits.length ? count(pull.commits.length, 'linked commit') : 'No commits linked'}
+        </strong>
         <CommitRows commits={commits} onCommit={ctx.onCommit} />
       </div>
     </>
@@ -657,9 +783,8 @@ function PullSummary({ ctx, pull }: { ctx: Context; pull: Pull }) {
 
 function Reviews(ctx: Context) {
   const { query, index, onPull, data } = ctx
-  const preferences = session(data)
-  const [triage, setTriage] = useState(preferences.triage)
-  const [notes, setNotes] = useState(preferences.notes)
+  const records = useReviews()
+  const draftCount = Array.from(records.values()).filter((item) => item.handoff.trim()).length
   const [search, setSearch] = useState('')
   const [tab, setTab] = useState<'triage' | 'waits' | 'drafts'>('triage')
   const [scope, setScope] = useState<Bucket | 'all'>(index.pulls.some(open) ? 'inbox' : 'all')
@@ -667,16 +792,31 @@ function Reviews(ctx: Context) {
   const [detail, setDetail] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
   const backRef = useRef<HTMLButtonElement>(null)
-  const bucket = (p: Pull) => (open(p) ? (triage.get(p.number) ?? 'inbox') : 'done')
+  const bucket = (p: Pull) => (open(p) ? (records.get(p.number)?.bucket ?? 'inbox') : 'done')
   const matchesQuery = new Set(index.findPulls(query))
-  const rows = index
-    .findPulls(search)
+  const candidates = new Set(index.findPulls(search))
+  const rows = index.pulls
+    .filter((p) => candidates.has(p) || matches(search, ...(records.get(p.number)?.tags ?? [])))
     .filter((p) => matchesQuery.has(p))
     .filter((p) =>
-      tab === 'drafts' ? !!notes.get(p.number)?.trim() : scope === 'all' || bucket(p) === scope,
+      tab === 'drafts'
+        ? !!records.get(p.number)?.handoff.trim() || (selected === p.number && detail)
+        : scope === 'all' || bucket(p) === scope,
     )
-    .sort((a, b) => signal(a).rank - signal(b).rank || a.openedAt - b.openedAt)
+    .sort(
+      (a, b) =>
+        Number(!!records.get(b.number)?.priority) - Number(!!records.get(a.number)?.priority) ||
+        (tab === 'drafts'
+          ? (records.get(a.number)?.confidence ?? 0) - (records.get(b.number)?.confidence ?? 0)
+          : 0) ||
+        signal(a).rank - signal(b).rank ||
+        a.openedAt - b.openedAt,
+    )
   const active = rows.find((p) => p.number === selected) ?? rows[0]
+  // Keep the current editor stable when priority or confidence changes reorder the queue.
+  useEffect(() => {
+    if (active && selected !== active.number) choose(active.number)
+  }, [active, selected])
   const show = (p: Pull) => {
     choose(p.number)
     setDetail(true)
@@ -689,8 +829,7 @@ function Reviews(ctx: Context) {
     )
   }
   function move(p: Pull, target: Bucket) {
-    preferences.triage = new Map(triage).set(p.number, target)
-    setTriage(preferences.triage)
+    editReview(p.number, { bucket: target })
     if (scope !== 'all') back()
   }
   const reset = () => {
@@ -715,7 +854,7 @@ function Reviews(ctx: Context) {
           options={[
             { value: 'triage', label: 'Triage' },
             { value: 'waits', label: 'Review waits' },
-            { value: 'drafts', label: 'Drafts', count: notes.size || undefined },
+            { value: 'drafts', label: 'Draft review', count: draftCount || undefined },
           ]}
         />
       </header>
@@ -738,7 +877,7 @@ function Reviews(ctx: Context) {
           <div ref={listRef} className="pv-inbox">
             <div className="pv-filters">
               <SearchBox
-                label="PR, branch or contributor"
+                label="PR, author, branch or tag"
                 value={search}
                 set={(value) => {
                   setSearch(value)
@@ -766,12 +905,12 @@ function Reviews(ctx: Context) {
             </div>
             <div className="pv-review-list" key={scope + search + query + tab}>
               {!rows.length &&
-                (tab === 'drafts' && !notes.size ? (
+                (tab === 'drafts' && !draftCount ? (
                   <EmptyState
                     bare
                     icon={<MessageCircleMore />}
                     title="No drafts yet"
-                    text="Write a private draft in Triage."
+                    text="Open a PR and choose Handoff to write a private draft."
                   />
                 ) : (
                   <NoMatches
@@ -780,7 +919,8 @@ function Reviews(ctx: Context) {
                 ))}
               {rows.map((p) => {
                 const info = signal(p)
-                const author = index.authors.get(p.number)?.[0]
+                const author = p.author ?? index.authors.get(p.number)?.[0]
+                const record = records.get(p.number)
                 return (
                   <button
                     key={p.number}
@@ -789,7 +929,7 @@ function Reviews(ctx: Context) {
                     onClick={() => show(p)}
                   >
                     {author ? (
-                      <span title={'Commit author · ' + author}>
+                      <span title={(p.author ? 'PR author · ' : 'Commit author · ') + author}>
                         <Portrait name={author} demo={data.demo} size={27} />
                       </span>
                     ) : (
@@ -798,14 +938,24 @@ function Reviews(ctx: Context) {
                     <span className="pv-summary">
                       <span className="pv-line">
                         <span className="pv-cut">
-                          {data.name} #{p.number}
+                          {p.author ?? data.name} #{p.number}
                         </span>
-                        <Age start={p.openedAt} now={data.created} />
+                        {record?.priority && (
+                          <Heart aria-label="Priority" size={13} fill="currentColor" />
+                        )}
+                        <Age start={lastActivity(p)} now={data.created} />
                       </span>
                       <strong className="pv-cut" title={p.title}>
                         {p.title}
                       </strong>
-                      <span className={info.rank < 2 ? 'pv-failed' : ''}>{info.label}</span>
+                      <span className={info.rank < 2 ? 'pv-failed' : ''}>
+                        {info.label}
+                        {record?.notes.trim() && ' · Note'}
+                        {record?.handoff.trim() && ' · Draft'}
+                        {tab === 'drafts' &&
+                          !!record?.confidence &&
+                          ' · ' + record.confidence + '/5'}
+                      </span>
                     </span>
                   </button>
                 )
@@ -813,10 +963,10 @@ function Reviews(ctx: Context) {
             </div>
             <p className="pv-review-count">{count(rows.length, 'pull request')}</p>
           </div>
-          <div className="pv-review-main" key={active?.number}>
+          <div className="pv-review-main" key={tab + active?.number}>
             {active && (
               <article className="pv-content">
-                <div className="pv-line">
+                <div className="pv-line pv-wrap pv-review-actions">
                   <button
                     className="pv-back"
                     aria-label="Back to review queue"
@@ -827,6 +977,8 @@ function Reviews(ctx: Context) {
                   </button>
                   <StatusBadge state={status(active)} />
                   <span className="pv-cut">#{active.number}</span>
+                  <PriorityButton number={active.number} />
+                  <BookmarkButton number={active.number} />
                   <Button
                     size="sm"
                     variant="secondary"
@@ -853,36 +1005,9 @@ function Reviews(ctx: Context) {
                       ))}
                   </div>
                 )}
-                <PullSummary ctx={ctx} pull={active} />
-                <p className="pv-note">
-                  Review status comes from imported activity. Individual review requests are
-                  unavailable.
-                </p>
-                <div className="pv-tools">
-                  <label htmlFor="pv-draft">
-                    <strong>Private review draft</strong>
-                  </label>
-                  <textarea
-                    id="pv-draft"
-                    rows={3}
-                    maxLength={4000}
-                    placeholder="Write a private note…"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={notes.get(active.number) ?? ''}
-                    onChange={(e) => {
-                      const next = new Map(notes)
-                      if (e.target.value) next.set(active.number, e.target.value)
-                      else next.delete(active.number)
-                      preferences.notes = next
-                      setNotes(next)
-                    }}
-                  />
-                  <span className="pv-privacy">
-                    <LockKeyhole size={13} />
-                    Only in this tab. Reloading clears drafts and triage.
-                  </span>
-                </div>
+                <ReviewTools pull={active} draft={tab === 'drafts'}>
+                  <PullSummary ctx={ctx} pull={active} />
+                </ReviewTools>
               </article>
             )}
           </div>
@@ -904,7 +1029,10 @@ function ReviewWaits({
   const [showDrafts, setShowDrafts] = useState(false)
   const drafts = pulls.filter((p) => p.state === 'draft')
   const pending = pulls
-    .filter((p) => p.state === 'open' && p.review === 'waiting' && p.reviewedAt == null)
+    .filter(
+      (p) =>
+        p.state === 'open' && p.review === 'waiting' && p.reviewedAt == null && p.openedAt <= now,
+    )
     .sort((a, b) => a.openedAt - b.openedAt)
   const measured = pulls
     .filter((p) => p.state !== 'draft' && p.reviewedAt != null)
@@ -985,100 +1113,170 @@ function ReviewWaits({
 function Queue(ctx: Context) {
   const { index, data, query, onPull } = ctx
   const pulls = index.findPulls(query)
-  const [tab, setTab] = useState<'open' | 'merged'>(
-    index.pulls.some((p) => p.state === 'open') ? 'open' : 'merged',
+  const [tab, setTab] = useState<'open' | 'queued' | 'merged'>(
+    index.pulls.some(open) ? 'open' : 'merged',
   )
+  const [target, setTarget] = useState<string>()
   const [chosen, choose] = useState<number>()
-  const items = pulls
-    .filter((p) => p.state === tab)
-    .sort((a, b) =>
-      tab === 'merged'
-        ? b.openedAt - a.openedAt
-        : Number(ready(b)) - Number(ready(a)) || a.openedAt - b.openedAt,
-    )
-  const current = items.find((p) => p.number === chosen) ?? items[0]
-  const readyCount = items.filter(ready).length
+  const targets = [...new Set(index.pulls.map((p) => p.targetBranch ?? ''))].sort()
+  const filtered = pulls.filter((p) => target === undefined || (p.targetBranch ?? '') === target)
+  const groups = {
+    open: filtered.filter(open),
+    queued: filtered.filter((p) => p.state === 'open' && p.queuedAt != null),
+    merged: filtered.filter((p) => p.state === 'merged'),
+  }
+  const items = groups[tab].map((p) => ({ p, reasons: blockers(p, index.byNumber) }))
+  items.sort(({ p: a, reasons: x }, { p: b, reasons: y }) => {
+    if (tab === 'merged') return latestMerge(a, b)
+    if (tab === 'queued') return a.queuedAt! - b.queuedAt!
+    return Number(!!x.length) - Number(!!y.length) || a.openedAt - b.openedAt
+  })
+  const current = items.find(({ p }) => p.number === chosen) ?? items[0]
+  const readyCount = items.filter(({ reasons }) => !reasons.length).length
   return (
     <>
       <header className="pv-toolbar">
         <h1>Merge queue</h1>
+        {targets.some(Boolean) && (
+          <label className="pv-select">
+            <select
+              aria-label="Queue target"
+              value={target === undefined ? '' : String(targets.indexOf(target))}
+              onChange={(e) => {
+                setTarget(e.target.value === '' ? undefined : targets[Number(e.target.value)])
+                choose(undefined)
+              }}
+            >
+              <option value="">All targets</option>
+              {targets.map((name, i) => (
+                <option key={name} value={i}>
+                  {name || 'Unknown target'}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+        )}
         <SegmentedControl
           size="sm"
           aria-label="Merge status"
           value={tab}
-          onChange={setTab}
+          onChange={(value) => {
+            setTab(value)
+            choose(undefined)
+          }}
           options={[
-            { value: 'open', label: 'Open', count: pulls.filter((p) => p.state === 'open').length },
-            {
-              value: 'merged',
-              label: 'Merged',
-              count: pulls.filter((p) => p.state === 'merged').length,
-            },
+            { value: 'open', label: 'Open', count: groups.open.length },
+            { value: 'queued', label: 'Queued', count: groups.queued.length },
+            { value: 'merged', label: 'Merged', count: groups.merged.length },
           ]}
         />
       </header>
-      <div className="pv-scroll" key={tab + query}>
+      <div className="pv-scroll" key={JSON.stringify([tab, query, target])}>
         <div className="pv-center">
-          <div className="pv-line">
+          <div className="pv-line pv-wrap">
             <GitBranch size={15} />
-            <span className="pv-full-branch">{data.name}</span>
-            {tab === 'open' && <Badge tone="success">{readyCount} ready</Badge>}
+            <strong className="pv-full-branch">
+              {data.name}
+              {target && ' → ' + target}
+            </strong>
+            {tab !== 'merged' && <Badge tone="success">{readyCount} ready</Badge>}
             <Badge>{count(items.length, 'PR')}</Badge>
           </div>
           <p className="pv-note">
-            Target branch and queue membership are unavailable in this snapshot.{' '}
-            {tab === 'open'
-              ? 'Ready means approved with all recorded checks passing.'
-              : 'Merged PRs are ordered by when they opened.'}
+            {tab === 'merged' ? (
+              'Newest merges first. PRs without merge dates appear last.'
+            ) : (
+              <>
+                Target branch and queue membership come from imported activity.{' '}
+                {tab === 'queued'
+                  ? 'Sorted by queue entry time. GitHub queue positions are unavailable.'
+                  : 'Ready means approved, with all recorded checks passing and listed dependencies merged.'}
+              </>
+            )}
           </p>
           {current ? (
             <>
               <div className="pv-queue">
                 <h2>
                   <GitMerge size={16} />
-                  {tab === 'open' ? 'Merge readiness' : 'Merged pull requests'}
+                  {tab === 'open'
+                    ? 'Merge readiness'
+                    : tab === 'queued'
+                      ? 'Recorded queue entries'
+                      : 'Merged pull requests'}
                 </h2>
                 <Batch items={items}>
-                  {(p) => (
+                  {({ p, reasons }) => (
                     <button
                       className="pv-queue-row"
                       key={p.number}
-                      aria-pressed={current === p}
+                      aria-pressed={current.p === p}
                       onClick={() => choose(p.number)}
                     >
                       <span
                         className="pv-dot"
                         data-tone={
-                          ready(p)
-                            ? 'passed'
-                            : tab === 'merged'
-                              ? 'merged'
+                          tab === 'merged'
+                            ? 'merged'
+                            : !reasons.length
+                              ? 'passed'
                               : signal(p).rank < 2
                                 ? 'failed'
                                 : 'pending'
                         }
                       />
-                      <span className="pv-cut" title={p.branch}>
-                        #{p.number} · {p.branch}
+                      <span className="pv-summary">
+                        <strong className="pv-cut" title={p.title}>
+                          #{p.number} · {p.title}
+                        </strong>
+                        <span className="pv-cut" title={p.branch}>
+                          {p.branch}
+                          {p.targetBranch && ' → ' + p.targetBranch}
+                        </span>
                       </span>
-                      <span className="pv-commit-count">{count(p.commits.length, 'commit')}</span>
+                      <span className="pv-commit-count">
+                        {tab === 'queued'
+                          ? elapsed(data.created - p.queuedAt!) + ' in queue'
+                          : count(p.commits.length, 'commit')}
+                      </span>
                       <span className="pv-queue-status">
-                        {ready(p) ? 'Ready' : signal(p).label}
+                        {tab === 'merged' ? (
+                          p.mergedAt != null ? (
+                            <Age start={p.mergedAt} now={data.created} />
+                          ) : (
+                            'Date unknown'
+                          )
+                        ) : !reasons.length ? (
+                          'Ready'
+                        ) : signal(p).rank === 4 ? (
+                          'Dependency'
+                        ) : (
+                          signal(p).label
+                        )}
                       </span>
                     </button>
                   )}
                 </Batch>
               </div>
-              <article className="pv-queue-summary" key={current.number}>
-                <div className="pv-line">
+              <article className="pv-queue-summary" key={current.p.number}>
+                <div className="pv-line pv-wrap">
                   <h2>
-                    #{current.number} · {current.title}
+                    #{current.p.number} · {current.p.title}
                   </h2>
-                  <Button size="sm" variant="secondary" onClick={() => onPull(current.number)}>
+                  <Button size="sm" variant="secondary" onClick={() => onPull(current.p.number)}>
                     Open PR
                   </Button>
                 </div>
-                <PullSummary ctx={ctx} pull={current} />
+                {!!current.reasons.length && (
+                  <div className="pv-blockers">
+                    <strong>Needs attention</strong>
+                    {current.reasons.map((reason, i) => (
+                      <span key={i}>{reason}</span>
+                    ))}
+                  </div>
+                )}
+                <PullSummary ctx={ctx} pull={current.p} />
               </article>
             </>
           ) : (
@@ -1086,7 +1284,13 @@ function Queue(ctx: Context) {
               bare
               icon={<GitMerge />}
               title={'No ' + tab + ' pull requests'}
-              text={query ? 'Try a different search.' : 'Only imported pull requests appear here.'}
+              text={
+                query || target !== undefined
+                  ? 'Try a different filter.'
+                  : tab === 'queued'
+                    ? 'Only open pull requests with a queue entry time appear here.'
+                    : 'Only imported pull requests appear here.'
+              }
             />
           )}
         </div>

@@ -38,7 +38,11 @@ test('file coverage distinguishes merge diffs, empty commits and binary changes'
 })
 
 test('workload groups UTC starts and excludes unrecorded waits', () => {
-  const rows = matchingRuns(demo, '')
+  const history = matchingRuns(demo, '')
+  const full = workload(history)
+  assert.equal(full.agents.length, 6)
+  assert.equal(full.totals.reduce((total,n) => total+n, 0), 160)
+  const rows = history.filter(r => r.startedAt >= created - DAY)
   const { agents, totals, peak, longest } = workload(rows)
   assert.equal(agents.length, 2)
   assert.equal(peak, 14)

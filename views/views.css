@@ -656,3 +656,99 @@
     padding: 12px;
   }
 }
+.pv-views .pv-toolbar .pv-select {
+  max-width: min(175px, 100%);
+}
+.pv-views .pv-vacant {
+  padding: 18px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+.pv-linked small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.pv-card .pv-labels > .pv-cut {
+  flex-basis: 100%;
+}
+.pv-queue-row .pv-summary {
+  gap: 3px;
+  padding-block: 3px;
+}
+.pv-queue-row .pv-summary strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+.pv-blockers {
+  display: grid;
+  gap: 4px;
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--subtle);
+  font-size: 12px;
+}
+.pv-entry .pv-details > .pv-summary {
+  min-width: 0;
+}
+.pv-entry .pv-portraits {
+  white-space: nowrap;
+}
+.pv-views .pv-board .pv-portraits {
+  min-width: 0;
+}
+.pv-views .pv-select select {
+  text-overflow: ellipsis;
+}
+.pv-content .pv-editor > .pv-tools {
+  margin-top: 0;
+}
+.pv-content .pv-line > button {
+  flex-shrink: 0;
+}
+@container views (max-width:940px) {
+  .pv-entry .pv-stats .pv-portraits {
+    display: none;
+  }
+}
+@container views (max-width:520px) {
+  .pv-views .pv-toolbar .pv-select {
+    max-width: 46%;
+  }
+  .pv-views .pv-toolbar > :is(.ui-sgc, .ui-seg, [role='radiogroup']) {
+    max-width: 100%;
+  }
+}
+.pv-presets .pv-preset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pv-presets .ls-row {
+  min-width: 0;
+  flex: 1;
+}
+.pv-presets .pv-field input {
+  flex: initial;
+  width: 100%;
+}
+.pv-views .pv-presets p {
+  color: var(--muted);
+  font-size: 12px;
+}
+@container views (max-width:450px) {
+  .pv-views .pv-review-actions {
+    gap: 4px;
+  }
+  .pv-review-actions .pv-cut {
+    display: none;
+  }
+  .pv-review-actions .ui-btn {
+    padding-inline: 7px;
+  }
+  .pv-views .pv-toolbar {
+    gap: 6px;
+  }
+}

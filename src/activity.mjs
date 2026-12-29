@@ -73,12 +73,43 @@ function check(value, field) {
   }
 }
 
+// Only pass through explicitly supported, validated metadata. Keep absent fields absent.
+function optional(value, field, validators) {
+  const result = {}
+  for (const [key, validate] of Object.entries(validators)) {
+    if (Object.hasOwn(value, key)) result[key] = validate(value[key], field + '.' + key)
+  }
+  return result
+}
+const branch = (value, field) => text(value, field, 255)
+const names = (value, field) => uniqueIds(value, field, 64, text)
+const bounded = (limit, whole = true) => (value, field) => {
+  if (!Number.isFinite(value) || value < 0 || value > limit || (whole && !Number.isSafeInteger(value)))
+    invalid(field, 'Use a nonnegative ' + (whole ? 'integer' : 'number') + ' up to ' + limit + '.')
+  return value
+}
+const attribution = { author: text, targetBranch: branch, mergedBy: text }
+const pullDetails = {
+  ...attribution, reviewers: names, labels: names,
+  dependsOn: (ids, field) => uniqueIds(ids, field, 64, number),
+  mergedAt: timestamp, updatedAt: timestamp, queuedAt: timestamp,
+}
+
 function pull(value, field) {
-  record(value, field, ['number', 'title', 'branch', 'commits', 'openedAt', 'reviewedAt', 'review', 'state', 'checks'])
+  record(value, field, ['number', 'title', 'branch', 'commits', 'openedAt', 'reviewedAt', 'review', 'state', 'checks', ...Object.keys(pullDetails)])
   const openedAt = timestamp(value.openedAt, field + '.openedAt')
   const reviewedAt = value.reviewedAt == null ? null : timestamp(value.reviewedAt, field + '.reviewedAt')
   if (reviewedAt !== null && reviewedAt < openedAt) invalid(field, 'Review must follow the opening time.')
+  const details = optional(value, field, pullDetails)
+  for (const key of ['mergedAt', 'updatedAt', 'queuedAt']) {
+    if (details[key] < openedAt) invalid(field + '.' + key, 'Time must follow opening.')
+  }
+  if (details.dependsOn?.includes(value.number)) invalid(field, 'A pull request cannot depend on itself.')
+  if ((details.mergedAt !== undefined || details.mergedBy !== undefined) && value.state !== 'merged')
+    invalid(field, 'Merge details require a merged pull request.')
+  if (details.queuedAt > details.mergedAt) invalid(field, 'Queue entry must precede the merge.')
   return {
+    ...details,
     number: number(value.number, field + '.number'),
     title: text(value.title, field + '.title', 250),
     branch: text(value.branch, field + '.branch', 255),
@@ -93,22 +124,36 @@ function pull(value, field) {
   }
 }
 
+function step(value, field) {
+  record(value, field, ['name', 'status', 'durationMs'])
+  return {
+    ...check({ name: value.name, status: value.status }, field),
+    ...optional(value, field, { durationMs: bounded(31 * 86400000) }),
+  }
+}
+
+const usage = { tool: text, tokens: bounded(1e10), costUsd: bounded(1e7, false), finishedAt: timestamp }
 function run(value, field) {
-  record(value, field, ['agent', 'startedAt', 'queuedAt', 'steps', 'pr'])
+  record(value, field, ['agent', 'startedAt', 'queuedAt', 'steps', 'pr', ...Object.keys(usage)])
   const startedAt = timestamp(value.startedAt, field + '.startedAt')
   const queuedAt = value.queuedAt == null ? null : timestamp(value.queuedAt, field + '.queuedAt')
   if (queuedAt !== null && queuedAt > startedAt) invalid(field, 'Queue time must precede the start time.')
+  const details = optional(value, field, usage)
+  if (details.finishedAt < startedAt) invalid(field, 'Finish time must follow start time.')
   return {
+    ...details,
     agent: text(value.agent, field + '.agent'),
     startedAt, queuedAt,
-    steps: list(value.steps, field + '.steps', 128, check),
+    steps: list(value.steps, field + '.steps', 128, step),
     pr: value.pr == null ? null : number(value.pr, field + '.pr'),
   }
 }
 
+const releaseDetails = { ...attribution, sourceBranch: branch, number }
 function release(value, field) {
-  record(value, field, ['name', 'time', 'prs', 'checks', 'stage'])
+  record(value, field, ['name', 'time', 'prs', 'checks', 'stage', ...Object.keys(releaseDetails)])
   return {
+    ...optional(value, field, releaseDetails),
     name: text(value.name, field + '.name'),
     time: value.time == null ? null : timestamp(value.time, field + '.time'),
     prs: uniqueIds(value.prs, field + '.prs', 500, number),

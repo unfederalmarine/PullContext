@@ -4,7 +4,11 @@ export type Run = {
   startedAt: number
   queuedAt: number | null
   pr: number | null
-  steps: Check[]
+  tool?: string
+  tokens?: number
+  finishedAt?: number
+  costUsd?: number
+  steps: (Check & { durationMs?: number })[]
 }
 export type Pull = {
   number: number
@@ -14,6 +18,15 @@ export type Pull = {
   review: 'approved' | 'changes' | 'waiting'
   checks: Check[]
   openedAt: number
+  author?: string
+  targetBranch?: string
+  mergedBy?: string
+  reviewers?: string[]
+  labels?: string[]
+  dependsOn?: number[]
+  mergedAt?: number
+  updatedAt?: number
+  queuedAt?: number
   reviewedAt: number | null
   commits: string[]
 }
@@ -34,7 +47,7 @@ export type Snapshot = {
   activity?: {
     runs: Run[]
     pulls: Pull[]
-    releases: { name: string; stage: string; time: number | null; checks: Check[]; prs: number[] }[]
+    releases: import('../workspace/data').Release[]
   }
 }
 export type ViewProps = {
@@ -60,7 +73,8 @@ export const stamp = (ms: number) => date.format(ms) + ' · ' + time.format(ms) 
 export const day = (ms: number) => date.format(ms)
 export const hour = (h: number) => String(h).padStart(2, '0') + ':00'
 export const DAY = 86400000
-export const count = (n: number, name: string) => n.toLocaleString() + ' ' + name + (n === 1 ? '' : 's')
+export const count = (n: number, name: string) =>
+  n.toLocaleString() + ' ' + name + (n === 1 ? '' : 's')
 
 export function duration(ms: number | null) {
   if (ms == null) return '—'
@@ -87,7 +101,19 @@ export const wait = (run: Run) => (run.queuedAt == null ? null : run.startedAt -
 export const matches = (q: string, ...terms: (string | number)[]) =>
   !q || terms.some((t) => String(t).toLowerCase().includes(q))
 export const matchesPull = (q: string, p: Pull) =>
-  matches(q, p.title, p.branch, '#' + p.number, p.review, p.state, ...p.checks.map((c) => c.name))
+  matches(
+    q,
+    p.title,
+    p.branch,
+    p.author ?? '',
+    p.targetBranch ?? '',
+    ...(p.labels ?? []),
+    ...(p.reviewers ?? []),
+    '#' + p.number,
+    p.review,
+    p.state,
+    ...p.checks.map((c) => c.name),
+  )
 export const matchesCommit = (q: string, c: Commit) =>
   matches(q, c.subject, c.author, c.id) || c.files.some((f) => matches(q, f.path))
 export function matchingRuns(data: Snapshot, q: string) {
@@ -96,7 +122,13 @@ export function matchingRuns(data: Snapshot, q: string) {
     .filter((run) => {
       const p = run.pr != null ? pulls.get(run.pr) : undefined
       return (
-        matches(q, run.agent, run.pr ? '#' + run.pr : '', ...run.steps.map((s) => s.name)) ||
+        matches(
+          q,
+          run.agent,
+          run.tool ?? '',
+          run.pr ? '#' + run.pr : '',
+          ...run.steps.map((s) => s.name),
+        ) ||
         (p && matchesPull(q, p))
       )
     })
@@ -108,11 +140,19 @@ function hours() {
 }
 export function workload(runs: Run[]) {
   const totals = hours()
-  const byAgent = new Map<string, { name: string; starts: number[]; runs: number; waits: number[] }>()
+  const byAgent = new Map<
+    string,
+    { name: string; starts: number[]; runs: number; waits: number[] }
+  >()
   let longest: Run | undefined
   for (const r of runs) {
     const h = new Date(r.startedAt).getUTCHours()
-    const a = byAgent.get(r.agent) ?? { name: r.agent, starts: hours(), runs: 0, waits: [] as number[] }
+    const a = byAgent.get(r.agent) ?? {
+      name: r.agent,
+      starts: hours(),
+      runs: 0,
+      waits: [] as number[],
+    }
     totals[h]++
     a.starts[h]++
     a.runs++
@@ -137,7 +177,8 @@ export function workload(runs: Run[]) {
 }
 
 // The first path component groups changes by folder. Root files have a separate bucket.
-export const folder = (path: string) => (path.includes('/') ? path.slice(0, path.indexOf('/')) : '/')
+export const folder = (path: string) =>
+  path.includes('/') ? path.slice(0, path.indexOf('/')) : '/'
 // Labels are local to the mounted view. The underlying folders stay distinct
 // even if two names coincide, so a label can never change the evidence.
 export function folderTiles(areas: [string, number][], labels: ReadonlyMap<string, string>) {

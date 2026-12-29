@@ -11,7 +11,7 @@
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs insights/model.test.mjs",
-    "test:browser": "node --test test/browser.mjs"
+    "test:browser": "node --test test/browser.mjs test/*-browser.mjs"
   },
   "dependencies": {
     "lucide-react": "0.577.0",

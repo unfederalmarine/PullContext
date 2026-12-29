@@ -1,0 +1,203 @@
+/* Shared between the worktree preview, side-by-side triage and standalone detail. */
+.pb-brief,
+.pb-group,
+.pv-editor,
+.pv-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pb-brief,
+.pb-group,
+.pv-private {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.pb-brief strong,
+.pb-group strong,
+.pv-field {
+  color: var(--ink);
+}
+.pb-group {
+  gap: 7px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.pb-byline,
+.pb-pair,
+.pb-name,
+.pb-branch,
+.pv-private,
+.pv-labels,
+.pv-tag-control,
+.pv-draft-actions,
+.pv-rating {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.pb-pair {
+  justify-content: space-between;
+}
+.pb-branch,
+.pv-labels {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.pb-branch > span,
+.pv-labels > span,
+.pb-byline > span,
+.pb-pair > span {
+  min-width: 0;
+  max-width: 100%;
+}
+.pb-label,
+.pv-labels button {
+  border-radius: 6px;
+  padding: 3px 7px;
+  line-height: 1.3;
+  color: var(--ink);
+  background: var(--subtle);
+  font-size: 11.5px;
+  gap: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pb-link {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 6px;
+  text-align: left;
+  min-width: 0;
+  gap: 8px;
+  border-radius: 7px;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+button.pb-link:hover {
+  background: var(--subtle);
+}
+.pb-link > span:first-of-type {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.pb-bar {
+  display: flex;
+  gap: 1px;
+  width: 15%;
+  min-width: 24px;
+}
+.pb-bar i {
+  height: 4px;
+  background: var(--green);
+  border-radius: 3px;
+}
+.pb-bar i + i {
+  background: var(--red);
+}
+.pb-link small {
+  max-width: 32%;
+  color: var(--muted);
+}
+.pb-group small {
+  font-size: 12px;
+}
+.pb-counts {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pb-counts span:first-child {
+  color: var(--green);
+}
+.pb-counts span + span {
+  color: var(--red);
+}
+.pv-field {
+  font-weight: 550;
+  gap: 6px;
+}
+.pv-field textarea,
+.pv-field input {
+  resize: vertical;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--surface);
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 400;
+  min-width: 0;
+  padding: 8px 10px;
+}
+.pv-field textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pv-field input {
+  flex: 1;
+}
+.pv-draft-actions span,
+.pv-private {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pv-draft-actions span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pv-rating {
+  gap: 0;
+}
+.pv-rating span {
+  margin-right: 10px;
+  font-weight: 550;
+}
+.pv-rating button {
+  width: 30px;
+  height: 32px;
+  color: var(--accent);
+}
+.pv-priority[aria-pressed='true'] {
+  color: var(--red);
+}
+.ls-detail .pv-pin[aria-pressed='true'],
+.review-panel .pv-pin[aria-pressed='true'] {
+  color: var(--accent);
+}
+.worktree .review-panel .review-heading {
+  gap: 8px;
+}
+.worktree .review-copy {
+  flex: 1;
+  min-width: 0;
+}
+.worktree .review-panel .pb-branch,
+.worktree .review-panel .pb-byline,
+.worktree .review-panel .pb-group {
+  margin-block: 9px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+@media (max-width: 480px) {
+  .pb-bar {
+    display: none;
+  }
+  .pb-link {
+    flex-wrap: wrap;
+  }
+  .pb-link > span:first-of-type {
+    min-width: 42%;
+  }
+  .pb-counts {
+    white-space: normal;
+  }
+}

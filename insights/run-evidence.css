@@ -1,0 +1,83 @@
+.pcx .run-detail {
+  background: var(--surface);
+  color: var(--ink);
+  width: min(94vw, 420px);
+  max-height: 85dvh;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 0;
+  margin: auto;
+  box-shadow: var(--shadow);
+}
+.run-detail::backdrop {
+  background: #131a2938;
+}
+.run-detail article {
+  display: grid;
+  gap: 14px;
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.run-detail h2 {
+  font-size: 16px;
+}
+.run-detail h3 {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.run-step {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+.run-step progress {
+  height: 6px;
+  width: 100%;
+  accent-color: var(--accent);
+}
+.pcx .run-links .pcx-lane {
+  width: min(100%, 430px);
+  margin: 24px auto;
+  overflow-wrap: anywhere;
+}
+.pcx .run-links > .pcx-line {
+  flex-wrap: wrap;
+}
+.pcx .pcx-replay {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.pcx .pcx-trace button[aria-pressed='true'] {
+  background: var(--soft);
+}
+.pcx .pcx-lane .pcx-node {
+  overflow-wrap: anywhere;
+}
+.pcx-agents .pcx-toolbar {
+  flex-wrap: wrap;
+  height: auto;
+  padding-block: 9px;
+}
+.pcx-agents .pcx-toolbar select {
+  max-width: min(51vw, 300px);
+}
+.pcx .run-time-filter {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@container (max-width: 550px) {
+  .pcx-agents .pcx-toolbar {
+    gap: 6px;
+  }
+  .pcx .run-links {
+    padding: 8px;
+  }
+  .pcx .run-links .ui-seg {
+    font-size: 11px;
+  }
+}

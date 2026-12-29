@@ -1,5 +1,13 @@
 # Changes
 
+## 0.2.0 · Offline workspace
+
+- Compare local branches and trace pull requests to their recorded destinations. Follow releases across staging and production, filter by merger and simulate dependency failures.
+- Save filters across Board and List, bookmark work, sort reviews, draft handoffs and inspect merge prerequisites. All edits stay in the open tab.
+- Explore seven Analytics views and thirteen Reports. Inspect agent usage, step timing, shared files and queue waits.
+- Customize the workspace and contributor portraits with local assets. Older activity imports remain supported.
+- Run five offline browser suites at desktop and phone sizes. The viewer still works without signing in, installing packages or connecting to a service.
+
 ## 0.1.1 · License and reporting links
 
 - Correct the PolyForm Noncommercial 1.0.0 link in the distribution notice and newly generated reports. The license terms are unchanged.

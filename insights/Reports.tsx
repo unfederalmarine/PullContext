@@ -3,6 +3,16 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Activity,
+  CalendarDays,
+  Users,
+  BookOpen,
+  Workflow,
+  ShieldCheck,
+  Network,
+  ChartNoAxesCombined,
+  ListTree,
+  Printer,
+  SlidersHorizontal,
   ClipboardCheck,
   FileChartColumn,
   Files,
@@ -11,6 +21,9 @@ import {
 } from 'lucide-react'
 import { CommitList, List, Missing, Pick, Status } from './shared'
 import { RunSetup } from './Agents'
+import { distinct, linkedCommits } from './evidence'
+import { AdditionalReport } from './AdditionalReport'
+import './reports-local.css'
 import {
   count,
   DAY,
@@ -28,33 +41,114 @@ import {
 
 const pages = [
   {
+    group: 'Delivery',
     name: 'Daily brief',
     icon: FileChartColumn,
-    hint: 'Commits and pull requests opened in the 24 hours before this snapshot.',
+    hint: 'Catch up on the 24 hours before this snapshot.',
   },
   {
+    group: 'Delivery',
     name: 'Release gates',
     icon: GitPullRequest,
     hint: 'Review recorded checks by release. Passing checks alone cannot confirm a deployment.',
   },
   {
+    group: 'Delivery',
     name: 'File overlap',
     icon: Files,
-    hint: 'Files touched by two or more open or draft pull requests in this snapshot.',
+    hint: 'Find paths touched by multiple open or draft pull requests.',
   },
   {
+    group: 'Delivery',
+    name: 'Calendar',
+    icon: CalendarDays,
+    hint: 'Inspect a day of commits, pull requests, reviews and releases in UTC.',
+  },
+  {
+    group: 'Team',
+    name: 'Assignments',
+    icon: Users,
+    hint: 'Follow open work from an author to the requested reviewers.',
+  },
+  {
+    group: 'Team',
     name: 'Review packet',
     icon: ClipboardCheck,
-    hint: 'Review status and checks for open pull requests, drafts first.',
+    hint: 'Review decisions and checks for open pull requests, drafts first.',
   },
-  { name: 'Run explorer', icon: Activity, hint: 'Inspect the recorded steps for each agent run.' },
-]
-
-export function Reports({ data, query, onCommit, onPull }: ViewProps) {
+  {
+    group: 'Team',
+    name: 'Research',
+    icon: BookOpen,
+    hint: 'Choose commits and pull requests to build a brief with references.',
+  },
+  {
+    group: 'Agents',
+    name: 'Run explorer',
+    icon: Activity,
+    hint: 'Inspect the recorded steps for each agent run.',
+  },
+  {
+    group: 'Agents',
+    name: 'Replay',
+    icon: Workflow,
+    hint: 'Step through a recorded run and prepare a follow-up.',
+  },
+  {
+    group: 'Agents',
+    name: 'Access review',
+    icon: ShieldCheck,
+    hint: 'See which tools appear in recorded agent runs.',
+  },
+  {
+    group: 'Planning',
+    name: 'Review rules',
+    icon: Network,
+    hint: 'Try a review rule against open work. Your choices stay in this tab.',
+  },
+  {
+    group: 'Planning',
+    name: 'Capacity',
+    icon: ChartNoAxesCombined,
+    hint: 'Explore how run volume and parallel jobs affect time and cost.',
+  },
+  {
+    group: 'Workspace',
+    name: 'Sources',
+    icon: ListTree,
+    hint: 'Check the coverage of this snapshot and see how to include more activity.',
+  },
+] as const
+export function Reports({ data: snapshot, query, onCommit, onPull }: ViewProps) {
   const [view, choose] = useState(0)
   const [term, search] = useState('')
   const [filter, changeFilter] = useState('all')
-  const { name, hint } = pages[view]
+  const { name, hint, group } = pages[view]
+  const [showFilters, toggle] = useState(false)
+  const [openOnly, limit] = useState(false)
+  const [author, selectAuthor] = useState('')
+  const original = snapshot.activity?.pulls ?? []
+  const canFilter =
+    original.length > 0 && group !== 'Agents' && group !== 'Workspace' && name !== 'Capacity'
+  const activeFilter = canFilter && !!(openOnly || author)
+  const rows = original.filter(
+    (p) =>
+      (!openOnly || p.state === 'open' || p.state === 'draft') && (!author || p.author === author),
+  )
+  const numbers = new Set(rows.map((p) => p.number))
+  const data =
+    activeFilter && snapshot.activity
+      ? {
+          ...snapshot,
+          commits: linkedCommits(snapshot.commits, rows),
+          activity: {
+            ...snapshot.activity,
+            pulls: rows,
+            releases: snapshot.activity.releases.filter((r) => r.prs.some((id) => numbers.has(id))),
+            runs: snapshot.activity.runs.filter((r) => r.pr != null && numbers.has(r.pr)),
+          },
+        }
+      : snapshot
   const { pulls = [], releases = [] } = data.activity ?? {}
   const byPR = new Map(pulls.map((p) => [p.number, p]))
   const active = pulls.filter((p) => p.state === 'open' || p.state === 'draft')
@@ -113,7 +207,7 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
     }
     return { rows: rows.sort((a, b) => b.prs.length - a.prs.length), comparable: comparable.size }
   }
-  const shared = view === 2 && pulls.length ? overlap() : undefined
+  const shared = name === 'File overlap' && pulls.length ? overlap() : undefined
   const links = (ids: number[]) => (
     <div className="pcx-line">
       {ids.map((n) =>
@@ -128,7 +222,9 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
             #{n}
           </Button>
         ) : (
-          <small key={n}>#{n} · Outside this import</small>
+          <small key={n}>
+            #{n} · {activeFilter ? 'Outside this selection' : 'Outside this import'}
+          </small>
         ),
       )}
     </div>
@@ -171,6 +267,11 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
                 {details && (
                   <>
                     <small>
+                      {p.author ?? 'Author unavailable'} · {p.branch} →{' '}
+                      {p.targetBranch ?? 'Target unavailable'}
+                    </small>
+                    <small>Reviewers · {p.reviewers?.join(', ') || 'None listed'}</small>
+                    <small>
                       Opened {stamp(p.openedAt)}
                       {p.reviewedAt != null
                         ? ' · First review in ' + duration(p.reviewedAt - p.openedAt)
@@ -200,7 +301,7 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
   }
   const items = pages
     .map((p, i) => ({ ...p, i }))
-    .filter((p) => matches(term.toLowerCase(), p.name))
+    .filter((p) => matches(term.trim().toLowerCase(), p.name, p.group))
   return (
     <>
       <div className="pcx-side">
@@ -215,11 +316,16 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
           />
         </label>
         {!items.length && <small>No matching report</small>}
-        {items.map(({ i, name, icon: Icon }) => (
-          <button key={i} aria-pressed={view === i} onClick={() => choosePage(i)}>
-            <Icon size={15} />
-            {name}
-          </button>
+        {items.map(({ i, name, group, icon: Icon }, index) => (
+          <div key={i}>
+            {group !== items[index - 1]?.group && (
+              <small className="pcx-group-label">{group}</small>
+            )}
+            <button aria-pressed={view === i} onClick={() => choosePage(i)}>
+              <Icon size={15} />
+              {name}
+            </button>
+          </div>
         ))}
       </div>
       <div className="pcx-scroll" key={view}>
@@ -237,168 +343,253 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
               <h2>{name}</h2>
               <small>{hint}</small>
               <small className="pcx-run-scope">
-                {view === 4
+                {group === 'Agents' || name === 'Capacity'
                   ? count(data.activity?.runs.length ?? 0, 'run')
                   : count(pulls.length, 'PR') + ' · ' + count(data.commits.length, 'commit')}{' '}
                 loaded
               </small>
             </div>
             <Badge>{data.demo ? 'Sample' : 'Local'}</Badge>
+            {canFilter && (
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-expanded={showFilters}
+                aria-label="Report filters"
+                title="Report filters"
+                onClick={() => toggle(!showFilters)}
+                icon={<SlidersHorizontal size={14} />}
+              />
+            )}
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Print current report"
+              title="Print visible report"
+              icon={<Printer size={14} />}
+              onClick={() => window.print()}
+            />
           </div>
-          {view === 0 && (
+          {canFilter && showFilters && (
+            <div className="pcx-panel pcx-filter">
+              <label>
+                PR author
+                <Pick
+                  label="PR author"
+                  value={author}
+                  choices={[
+                    ['', 'All authors'],
+                    ...distinct(original.map((p) => p.author)).map((v): [string, string] => [v, v]),
+                  ]}
+                  onChange={selectAuthor}
+                />
+              </label>
+              <label className="pcx-condition">
+                <input
+                  type="checkbox"
+                  checked={openOnly}
+                  onChange={(e) => limit(e.target.checked)}
+                />
+                Open pull requests only
+              </label>
+              <Button size="sm" variant="secondary" onClick={() => toggle(false)}>
+                Done
+              </Button>
+            </div>
+          )}
+          {activeFilter && (
+            <div className="pcx-line">
+              <small className="pcx-grow">
+                Showing linked records · {author || 'All authors'} ·{' '}
+                {openOnly ? 'Open and draft PRs' : 'All PRs'}
+              </small>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  limit(false)
+                  selectAuthor('')
+                }}
+              >
+                Clear filters
+              </Button>
+            </div>
+          )}
+          {activeFilter && !rows.length ? (
+            <Missing />
+          ) : (
             <>
-              {pulls.length > 0 && prRows('Last 24 hours', opened)}
-              {blocked.length > 0 &&
-                prRows('Failed checks or changes requested · all open and draft PRs', blocked)}
-              {approved.length > 0 &&
-                prRows('Approved with passing checks · all open PRs', approved)}
-              <div className="pcx-block">
-                <div className="pcx-line">
-                  <strong className="pcx-grow">Recent commits</strong>
-                  <small>{count(recentCommits.length, 'commit')}</small>
-                </div>
-                <div className="pcx-panel">
-                  <CommitList items={recentCommits} onCommit={onCommit} data={data} />
-                </div>
-              </div>
+              {name !== 'Daily brief' &&
+                name !== 'Run explorer' &&
+                name !== 'Release gates' &&
+                name !== 'File overlap' &&
+                name !== 'Review packet' && (
+                  <AdditionalReport
+                    key={JSON.stringify([author, openOnly])}
+                    {...{ name, data, query, onCommit, onPull }}
+                  />
+                )}
+              {name === 'Daily brief' && (
+                <>
+                  {pulls.length > 0 && prRows('Last 24 hours', opened)}
+                  {blocked.length > 0 &&
+                    prRows('Failed checks or changes requested · all open and draft PRs', blocked)}
+                  {approved.length > 0 &&
+                    prRows('Approved with passing checks · all open PRs', approved)}
+                  <div className="pcx-block">
+                    <div className="pcx-line">
+                      <strong className="pcx-grow">Recent commits</strong>
+                      <small>{count(recentCommits.length, 'commit')}</small>
+                    </div>
+                    <div className="pcx-panel">
+                      <CommitList items={recentCommits} onCommit={onCommit} data={data} />
+                    </div>
+                  </div>
+                </>
+              )}
+              {name === 'Release gates' &&
+                (!releases.length ? (
+                  <Missing feed="releases" />
+                ) : (
+                  <>
+                    <Pick
+                      label="Release stage"
+                      choices={[
+                        ['all', 'All stages'],
+                        ['staging', 'Staging'],
+                        ['production', 'Production'],
+                      ]}
+                      onChange={changeFilter}
+                      value={filter}
+                    />
+                    <List
+                      items={versions}
+                      render={(r, i) => (
+                        <div key={i} className="pcx-block">
+                          <div className="pcx-line">
+                            <strong className="pcx-grow">
+                              {r.name} · {r.stage}
+                            </strong>
+                            <Status value={status(r.checks)} />
+                          </div>
+                          <div className="pcx-panel pcx-content">
+                            <small>{r.time != null ? stamp(r.time) : 'Date unavailable'}</small>
+                            {r.checks.map((c, j) => (
+                              <div className="pcx-line" key={j}>
+                                <Status value={c.status} />
+                                {c.name}
+                              </div>
+                            ))}
+                            {links(r.prs)}
+                          </div>
+                        </div>
+                      )}
+                    />
+                  </>
+                ))}
+              {name === 'File overlap' &&
+                (!shared ? (
+                  <Missing feed="pull requests" />
+                ) : (
+                  <div className="pcx-panel">
+                    <div className="pcx-content">
+                      <strong>
+                        {shared.comparable} of {count(active.length, 'active PR')} with paths to
+                        compare
+                      </strong>
+                      <small>
+                        Only paths on linked commits in this snapshot are visible. A shared path
+                        alone cannot establish a conflict.
+                      </small>
+                    </div>
+                    <List
+                      items={shared.rows}
+                      empty={
+                        shared.comparable < 2
+                          ? 'At least two open or draft PRs need visible paths.'
+                          : 'No shared paths found in the matching pull requests.'
+                      }
+                      render={(r) => (
+                        <div className="pcx-content" key={r.path}>
+                          <strong>{r.path}</strong>
+                          {links(r.prs.map((p) => p.number))}
+                        </div>
+                      )}
+                    />
+                  </div>
+                ))}
+              {name === 'Review packet' &&
+                (!pulls.length ? (
+                  <Missing feed="pull requests" />
+                ) : (
+                  <>
+                    <Pick
+                      label="Review state"
+                      choices={[
+                        ['all', 'All reviews'],
+                        ['approved', 'Approved'],
+                        ['changes', 'Changes requested'],
+                        ['waiting', 'Awaiting review'],
+                      ]}
+                      value={filter}
+                      onChange={changeFilter}
+                    />
+                    {prRows(
+                      'Open pull requests and drafts',
+                      queue.filter((p) => filter === 'all' || p.review === filter),
+                      true,
+                    )}
+                  </>
+                ))}
+              {name === 'Run explorer' &&
+                (!data.activity?.runs.length ? (
+                  <RunSetup />
+                ) : (
+                  <>
+                    <Pick
+                      label="Step results"
+                      choices={[
+                        ['all', 'All runs'],
+                        ['passed', 'Passed'],
+                        ['failed', 'Failed'],
+                        ['pending', 'Pending'],
+                        ['unknown', 'No results'],
+                      ]}
+                      value={filter}
+                      onChange={changeFilter}
+                    />
+                    <List
+                      items={runs}
+                      render={(r, i) => (
+                        <div key={i} className="pcx-block">
+                          <div className="pcx-line">
+                            <strong className="pcx-grow">{r.agent}</strong>
+                            <Status value={status(r.steps)} />
+                          </div>
+                          <div className="pcx-panel pcx-content">
+                            <small>
+                              {stamp(r.startedAt)}
+                              {r.tool && ' · ' + r.tool}
+                              {r.finishedAt != null &&
+                                ' · Ran for ' + duration(r.finishedAt - r.startedAt)}
+                              {r.queuedAt != null ? ' · ' + duration(wait(r)) + ' wait' : ''}
+                            </small>
+                            {r.steps.map((s, j) => (
+                              <div className="pcx-line" key={j}>
+                                <Status value={s.status} />
+                                {s.name}
+                                {s.durationMs != null && <small>{duration(s.durationMs)}</small>}
+                              </div>
+                            ))}
+                            {r.pr != null && links([r.pr])}
+                          </div>
+                        </div>
+                      )}
+                    />
+                  </>
+                ))}
             </>
           )}
-          {view === 1 &&
-            (!releases.length ? (
-              <Missing feed="releases" />
-            ) : (
-              <>
-                <Pick
-                  label="Release stage"
-                  choices={[
-                    ['all', 'All stages'],
-                    ['staging', 'Staging'],
-                    ['production', 'Production'],
-                  ]}
-                  onChange={changeFilter}
-                  value={filter}
-                />
-                <List
-                  items={versions}
-                  render={(r, i) => (
-                    <div key={i} className="pcx-block">
-                      <div className="pcx-line">
-                        <strong className="pcx-grow">
-                          {r.name} · {r.stage}
-                        </strong>
-                        <Status value={status(r.checks)} />
-                      </div>
-                      <div className="pcx-panel pcx-content">
-                        <small>{r.time != null ? stamp(r.time) : 'Date unavailable'}</small>
-                        {r.checks.map((c, j) => (
-                          <div className="pcx-line" key={j}>
-                            <Status value={c.status} />
-                            {c.name}
-                          </div>
-                        ))}
-                        {links(r.prs)}
-                      </div>
-                    </div>
-                  )}
-                />
-              </>
-            ))}
-          {view === 2 &&
-            (!shared ? (
-              <Missing feed="pull requests" />
-            ) : (
-              <div className="pcx-panel">
-                <div className="pcx-content">
-                  <strong>
-                    {shared.comparable} of {count(active.length, 'active PR')} with paths to compare
-                  </strong>
-                  <small>
-                    Only paths on linked commits in this snapshot are visible. A shared path alone
-                    cannot establish a conflict.
-                  </small>
-                </div>
-                <List
-                  items={shared.rows}
-                  empty={
-                    shared.comparable < 2
-                      ? 'At least two open or draft PRs need visible paths.'
-                      : 'No shared paths found in the matching pull requests.'
-                  }
-                  render={(r) => (
-                    <div className="pcx-content" key={r.path}>
-                      <strong>{r.path}</strong>
-                      {links(r.prs.map((p) => p.number))}
-                    </div>
-                  )}
-                />
-              </div>
-            ))}
-          {view === 3 &&
-            (!pulls.length ? (
-              <Missing feed="pull requests" />
-            ) : (
-              <>
-                <Pick
-                  label="Review state"
-                  choices={[
-                    ['all', 'All reviews'],
-                    ['approved', 'Approved'],
-                    ['changes', 'Changes requested'],
-                    ['waiting', 'Awaiting review'],
-                  ]}
-                  value={filter}
-                  onChange={changeFilter}
-                />
-                {prRows(
-                  'Open pull requests and drafts',
-                  queue.filter((p) => filter === 'all' || p.review === filter),
-                  true,
-                )}
-              </>
-            ))}
-          {view === 4 &&
-            (!data.activity?.runs.length ? (
-              <RunSetup />
-            ) : (
-              <>
-                <Pick
-                  label="Step results"
-                  choices={[
-                    ['all', 'All runs'],
-                    ['passed', 'Passed'],
-                    ['failed', 'Failed'],
-                    ['pending', 'Pending'],
-                    ['unknown', 'No results'],
-                  ]}
-                  value={filter}
-                  onChange={changeFilter}
-                />
-                <List
-                  items={runs}
-                  render={(r, i) => (
-                    <div key={i} className="pcx-block">
-                      <div className="pcx-line">
-                        <strong className="pcx-grow">{r.agent}</strong>
-                        <Status value={status(r.steps)} />
-                      </div>
-                      <div className="pcx-panel pcx-content">
-                        <small>
-                          {stamp(r.startedAt)}
-                          {r.queuedAt != null ? ' · ' + duration(wait(r)) + ' wait' : ''}
-                        </small>
-                        {r.steps.map((s, j) => (
-                          <div className="pcx-line" key={j}>
-                            <Status value={s.status} />
-                            {s.name}
-                          </div>
-                        ))}
-                        {r.pr != null && links([r.pr])}
-                      </div>
-                    </div>
-                  )}
-                />
-              </>
-            ))}
         </div>
       </div>
     </>
