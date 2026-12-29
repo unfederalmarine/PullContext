@@ -1,0 +1,27 @@
+{
+  "pulls": [{
+    "number": 42,
+    "title": "Keep uploads in order",
+    "branch": "fix/uploads",
+    "commits": [],
+    "state": "open",
+    "review": "approved",
+    "openedAt": "2026-12-28T13:00:00Z",
+    "reviewedAt": "2026-12-28T13:25:00Z",
+    "checks": [{"name": "Upload tests", "status": "passed"}]
+  }],
+  "runs": [{
+    "agent": "Review agent",
+    "pr": 42,
+    "queuedAt": "2026-12-28T13:04:00Z",
+    "startedAt": "2026-12-28T13:06:00Z",
+    "steps": [{"name": "Check upload order", "status": "passed"}]
+  }],
+  "releases": [
+    {"name": "2.1", "stage": "staging", "time": "2026-12-28T12:00:00Z", "prs": [40, 41],
+     "checks": [{"name": "Smoke test", "status": "pending"}]},
+    {"name": "2.0", "stage": "production", "time": "2026-12-27T12:00:00Z", "prs": [40],
+     "checks": [{"name": "Smoke test", "status": "passed"}]}
+  ],
+  "dependencies": [{"from": "ui/upload.tsx", "to": "ingest/documents.ts"}]
+}

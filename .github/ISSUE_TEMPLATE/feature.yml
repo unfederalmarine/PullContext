@@ -1,0 +1,16 @@
+name: Suggest a feature
+description: Tell us about a task that is hard to do offline.
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do?
+      description: Please use fictional data and leave out private repository details.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would help you finish the task?
+    validations:
+      required: true

@@ -1,0 +1,16 @@
+# Reports and activity exports may contain private data.
+*.[hH][tT][mM][lL]
+*.json
+!examples/activity.json
+*.jsonl
+*.csv
+*.log
+*.zip
+*.pem
+*.key
+.env*
+.DS_Store
+node_modules/
+coverage/
+playwright-report/
+test-results/

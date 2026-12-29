@@ -1,0 +1,23 @@
+name: Report a bug
+description: Show what went wrong using the built-in sample or fictional data.
+body:
+  - type: markdown
+    attributes:
+      value: "For security concerns, email marketing@incubella.co privately. Leave out tokens, real project details and HTML reports."
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Can you reproduce this with node cli.mjs --demo?
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Operating system, Node, Git, browser and PullContext revision

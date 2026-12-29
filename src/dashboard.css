@@ -1,0 +1,185 @@
+* { box-sizing: border-box }
+:root { --paper: #fcfaf3; --text: #191a1d; --muted: #606169; --rule: #e6e5df; --blue: #2658bc }
+body { margin: 0; color: var(--text); background: var(--paper); font: 14px/1.45 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: -.015em; -webkit-font-smoothing: antialiased }
+button, input, select { background: none; border: none; font: inherit; color: inherit; padding: 0; min-width: 0 }
+button, select { cursor: pointer }
+button:hover { color: var(--blue) }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
+svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; flex: none }
+.frame { width: min(1160px, 92%); margin: auto }
+header { border-bottom: 1px solid var(--rule); background: #fff }
+header .frame, .heading, .bar, .summary, .change, .hot > span, #caption { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+header .frame { height: 68px }
+.brand, #about, .title, label, #stats > div > span:first-child, .branch, .commit { display: flex; align-items: center; gap: 9px }
+.brand { font-size: 22px; font-weight: 620; letter-spacing: -1.15px; color: #161616 }
+.brand::before { content: ""; width: 1.25em; height: 1.25em; background-size: contain; margin-right: -.32em }
+small, em, .merge { padding: 3px 8px; border-radius: 6px; background: #eaf1ff; color: #295aa0; font-size: 12px; letter-spacing: 0; font-weight: 550; font-style: normal }
+.brand small, .merge { background: #f1f2f4; color: #525865 }
+#about, p, .bar > span, .axis, #caption, .meta, footer { color: var(--muted); font-size: 13px }
+#about { gap: 6px; padding: 10px 6px; margin-left: auto }
+#about:hover { color: var(--blue) }
+#guide { background: var(--text); color: white; font-size: 13px; font-weight: 550; padding: 11px 17px; border-radius: 30px; transition: background-color .18s }
+#guide:hover { background: #393a3e }
+.heading { margin: 32px 0 21px; gap: 24px }
+.project { flex: 1; min-width: 0 }
+.plane { width: clamp(160px, 23vw, 285px); display: flex; align-items: center }
+.plane svg { width: 55%; height: auto; color: #7793ca; stroke-dasharray: 5 7; stroke-width: 2.25 }
+.plane::after { content: ""; width: 45%; aspect-ratio: 552/372; background-size: contain; transform: rotate(-12deg) }
+[hidden] { display: none !important }
+.views { display: flex; flex-wrap: wrap; gap: 6px 22px; border-bottom: 1px solid var(--rule); margin-bottom: 22px }
+.views a { color: var(--muted); text-decoration: none; font-size: 15px; font-weight: 520; letter-spacing: -.02em; padding: 9px 0 12px; border-bottom: 2px solid transparent; margin-bottom: -1px }
+.views a:hover { color: var(--blue) }
+.views a[aria-current] { color: var(--text); font-weight: 620; border-color: var(--blue) }
+.title { flex-wrap: wrap; gap: 14px }
+h1, h2, p { margin: 0; overflow-wrap: anywhere }
+h1 { font-size: clamp(32px, 4vw, 45px); line-height: 1.12; letter-spacing: -.06em; font-weight: 610; max-width: 100% }
+p { font-size: 14px; margin-top: 7px }
+h2 { font-size: 18px; letter-spacing: -.5px; line-height: 1.25; font-weight: 620 }
+label { gap: 6px; background: white; border: 1px solid #dcdedc; border-radius: 10px; padding: 0 11px; max-width: 100% }
+label svg { color: var(--muted) }
+select { height: 40px; max-width: 280px; font-weight: 500 }
+input { width: 123px; height: 33px; font-size: 13px }
+.card { border: 1px solid #e0e2e2; border-radius: 19px; background: white; box-shadow: 0 2px 4px #14233f04, 0 5px 22px #14233f03; min-width: 0 }
+.overview { padding: 0 26px 18px; background: linear-gradient(135deg,#edf4ff 0%, #f3f7ff 36%, #f5f4ff 72%, #e7f2ff 100%); border-color: #d8e1f1 }
+#stats { display: grid; grid-template-columns: repeat(4,1fr); padding: 26px 0; border-bottom: 1px solid #d8e0f0; margin-bottom: 21px }
+#stats > div { padding-left: 24px; border-left: 1px solid #d8e0f0; min-width: 0; overflow-wrap:anywhere }
+#stats > div:first-child { padding-left: 0; border: none }
+#stats > div > span:first-child { color: #53617b; gap: 7px; font-size: 13px; font-weight: 500 }
+#stats strong { font-size: 33px; letter-spacing: -.04em; font-weight: 580; line-height: 1.2; display: inline-block; margin-top: 6px }
+#stats .delta { margin-left: 9px }
+.delta { display: inline-flex; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; color: #007550 }
+.delta b { font-weight: 550 }
+.delta b + b { color: #b63c36 }
+#plot { margin: 15px 0 10px }
+#bucket { display: block; margin-top: 3px; font-size: 12px; color: var(--muted) }
+.tone-0 { --ink: #315ece }
+.tone-1 { --ink: #8353c5 }
+.tone-2 { --ink: #00786c }
+.tone-3 { --ink: #b54a21 }
+.tone-4 { --ink: #a64579 }
+.plot-row { display: grid; grid-template-columns: 188px 1fr; align-items: center; gap: 20px; min-height: 43px }
+.plot-row > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); height: 100% }
+.axis { min-height: 24px; font-size: 11px; margin-bottom: 6px }
+.axis span { text-align: center; white-space: nowrap; place-self: center }
+.branch { gap: 7px; width: 100%; text-align: left; font-weight: 500; min-height: 36px; font-size: 13px }
+.branch[aria-pressed="true"] { color: var(--ink) }
+.branch svg { color: var(--ink) }
+.branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+em { font-size: 10px; background: #dce8fd; padding: 2px 4px }
+.dim > div { opacity: .34 }
+.dim:hover > div { opacity: .95 }
+.cell { position: relative; display: grid; place-items: center; min-width: 0 }
+.cell:before { content: ""; position: absolute; width: 1px; height: 100%; background: #63769c18 }
+.line:after, .first:after, .last:after { content: ""; position: absolute; width: 100%; height: 2px; background: var(--ink); opacity: .39 }
+.first:after { width: 50%; right: 0 }
+.last:after { width: 50%; left: 0 }
+.cell button { position: relative; display: flex; justify-content: center; align-items: center; z-index: 1; width: 100%; height: 100% }
+.cell i { background: var(--ink); width: min(95%, var(--size)); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; color: white; font-size: 10px; font-style: normal; font-weight: 600; transition: transform .15s }
+.cell button:hover i, .cell button[aria-pressed="true"] i { outline: 2px solid var(--ink); outline-offset: 2px; transform: scale(1.13) }
+#caption { font-size: 12px; flex-wrap: wrap; min-height: 26px; gap: 10px }
+#caption > span { margin-right: auto; overflow-wrap: anywhere }
+#caption button, .more { color: var(--blue); font-weight: 550 }
+#caption button:hover, .more:hover { text-decoration: underline }
+.columns { display: grid; grid-template-columns: 1.55fr 1fr; gap: 20px; margin-top: 20px; align-items: start }
+.panel { padding: 0 23px 9px }
+.panel .bar { height: 72px; border-bottom: 1px solid var(--rule) }
+.commit, .hot, .more { width: 100%; display: flex; align-items: center; min-height: 72px; text-align: left; border-bottom: 1px solid var(--rule); gap: 12px }
+.commit > span:nth-child(2) { flex: 1; min-width: 0 }
+.commit strong, .meta, .hot bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.commit strong { font-size: 14px; font-weight: 540; letter-spacing: -.16px }
+.commit svg { color: #9299a3; width: 15px }
+.avatar { display: grid; place-items: center; width: 34px; height: 34px; background: color-mix(in srgb, var(--ink) 11%, white); color: var(--ink); font-size: 12px; font-weight: 600; border-radius: 50%; flex: none }
+.meta { font-size: 12px; margin-top: 4px }
+code, .hot bdi, .change bdi { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px }
+.hot { flex-direction: column; justify-content: center; gap: 9px }
+.hot > span { width: 100% }
+.hot b { font-size: 13px; font-weight: 550 }
+.track { height: 6px; border-radius: 4px; background: #eef2f9 }
+.track i { background: #5881df; height: 100%; border-radius: 4px }
+.hot:hover .track i { background: #3057c2 }
+.more { justify-content: center; min-height: 48px; font-size: 13px }
+.commit:last-child, .hot:last-child, .more { border: none }
+footer, .empty { padding: 26px 0; text-align: center; font-size: 12px }
+dialog { position: fixed; margin: auto; width: min(92%,580px); max-height: 80dvh; border-radius: 17px; border: none; padding: 24px; color: var(--text); overflow-wrap: anywhere }
+dialog::backdrop { background: #13223a66; backdrop-filter: blur(3px) }
+dialog .bar { align-items: flex-start }
+dialog .bar button { padding: 6px; display: flex; background: #f4f5f8; border-radius: 50%; flex: none }
+dialog p { margin: 12px 0 }
+.notice { border-top: 1px solid var(--rule); margin-top: 18px; padding-top: 4px }
+.notice p, .notice details { font-size: 13px }
+dialog summary { width: fit-content; cursor: pointer; color: var(--blue) }
+dialog pre { white-space: pre-wrap; font-size: 12px }
+.guide h3 { font-size: 15px; margin: 24px 0 0 }
+.command { display: block; padding: 12px; border-radius: 10px; background: #f3f6fd; user-select: all; text-wrap: balance; hyphens: none; letter-spacing: 0 }
+.command span { white-space: nowrap }
+.guide .privacy { display: flex; gap: 10px; margin: 22px 0 0; border-top: 1px solid var(--rule); padding-top: 16px; font-size: 13px }
+.summary { margin-top: 20px; padding: 12px; background: #f0f4fd; border-radius: 8px; font-weight: 500 }
+.change { border-bottom: 1px solid var(--rule); padding: 12px 0 }
+.change bdi { white-space: pre-wrap }
+@media (max-width: 940px) {
+  .columns { grid-template-columns: 1fr 1fr }
+  .plot-row { grid-template-columns: 145px 1fr; gap: 8px }
+  #stats > div { padding-left: 12px }
+  #stats .delta { display: none }
+  .commit > .delta, .commit > .merge { display: none }
+  .panel { padding-inline: 16px }
+}
+@media (max-width: 800px) {
+  .columns { grid-template-columns: 1fr }
+  .plot-row { grid-template-columns: 130px 1fr }
+  .cell i { font-size: 8px }
+}
+@media (max-width: 720px) {
+  .views { gap: 0 16px; margin-bottom: 16px }
+  .views a { font-size: 14px; padding-block: 10px }
+}
+@media (max-width: 640px) {
+  header .frame { height: 60px; gap: 4px }
+  .brand { font-size: 18px; gap: 6px }
+  .brand small { font-size: 11px; padding: 3px 6px }
+  #about { padding: 11px }
+  #about span { display: none }
+  #guide { font-size: 12px; padding: 11px 13px }
+  .heading { margin: 22px 0 12px; flex-wrap: wrap; gap: 13px 0 }
+  .plane { width: min(23%, 110px) }
+  .plane svg { display: none }
+  .plane::after { width: 100% }
+  .title { gap: 8px }
+  #branch-filter { width: 49%; padding-inline: 7px; gap: 4px; font-size: 12px }
+  #branch-filter select { width: 100% }
+  .overview .bar { gap: 6px }
+  .overview .bar h2 { font-size: 15px }
+  .overview #bucket { font-size: 11px }
+  .heading p { font-size: 13px }
+  .overview { padding: 0 15px 14px }
+  #stats { grid-template-columns: repeat(2, 1fr); padding: 17px 0; gap: 18px 0; margin-bottom: 16px }
+  #stats > div:nth-child(3) { padding-left: 0; border: 0 }
+  #stats strong { font-size: 26px; margin-top: 2px }
+  #stats > div > span:first-child, .bar > span { font-size: 12px }
+  h2 { font-size: 16px }
+  .plot-row { grid-template-columns: 36% 1fr; gap: 6px }
+  .branch { font-size: 12px; gap: 4px }
+  .branch svg { width: 14px }
+  #plot { margin: 6px 0 }
+  .axis { margin: 0 }
+  .axis span:first-child { justify-self: start }
+  .axis span:last-child { justify-self: end }
+  .cell i { font-size: 9px; max-width: 76% }
+  .panel .bar { height: 62px; gap: 5px }
+  .panel label { padding-inline: 7px; min-width: 0; max-width: 49% }
+  input { font-size: 12px; width: 111px }
+  .commit { gap: 8px }
+  dialog { padding: 17px }
+}
+@media (max-width: 355px) {
+  .brand { font-size: 16px }
+  .branch em, #branch-filter svg { display: none }
+  #about { padding-inline: 6px }
+  #guide { padding-inline: 10px }
+  .views { gap: 0 12px }
+  .views a { font-size: 13px }
+  .heading p { font-size: 12px }
+  .panel label svg { display: none }
+  h2 { font-size: 15px }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
