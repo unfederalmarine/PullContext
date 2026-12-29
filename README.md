@@ -4,11 +4,13 @@
 
 Find the commit that changed a file, see which paths often change together, and follow a branch back to where it started. PullContext reads a local Git checkout and builds **one interactive HTML file** you can open offline.
 
-[Website](https://pullcontext.com) · [How to read a report](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
+[Download Local](https://github.com/unfederalmarine/PullContext/releases/latest) · [Website](https://pullcontext.com) · [How to read a report](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
 ## Try it in a minute
 
-Download and extract this repository using **Code → Download ZIP**, or clone it with Git.
+Local is source-available and free for [noncommercial use](#license). Download **PullContext-Local.zip** from the [latest release](https://github.com/unfederalmarine/PullContext/releases/latest) and extract it. You can verify the ZIP against **SHA256SUMS** on that page.
+
+You can also clone the repository.
 
 ```sh
 git clone https://github.com/unfederalmarine/PullContext.git
