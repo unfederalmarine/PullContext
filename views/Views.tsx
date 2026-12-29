@@ -237,17 +237,18 @@ function Work(ctx: Context) {
   const [source, setSource] = useState<'pulls' | 'commits'>(
     index.pulls.length ? 'pulls' : 'commits',
   )
-  const [filter, setFilter] = useState<'all' | 'open' | 'saved'>('all')
+  const [filter, setFilter] = useState<'all' | 'open' | 'merged' | 'saved'>('all')
+  const board = useRef<HTMLDivElement>(null)
   const [saved, setSaved] = useState(session(ctx.data).bookmarks)
   const isPR = source === 'pulls'
   const card = mode === 'board'
   const filtered = isPR ? index.findPulls(query) : index.findCommits(query)
   const key = (item: Commit | Pull) => ('id' in item ? item.id : '#' + item.number)
-  const items = filtered.filter((item) =>
-    filter === 'saved'
-      ? saved.has(key(item))
-      : filter === 'all' || ('state' in item ? open(item) : item.parents.length > 1),
-  )
+  const items = filtered.filter((item) => {
+    if (filter === 'saved') return saved.has(key(item))
+    if (filter === 'merged') return 'state' in item && item.state === 'merged'
+    return filter === 'all' || ('state' in item ? open(item) : item.parents.length > 1)
+  })
   function render(item: Commit | Pull) {
     const id = key(item)
     const pinned = saved.has(id)
@@ -277,6 +278,8 @@ function Work(ctx: Context) {
       lanes.get(lane)!.push(item)
     }
   }
+  const columns = [...lanes].filter(([, stack]) => stack.length)
+  const columnTitle = (lane: string) => (isPR ? statuses[lane as Status] : lane)
   const groupKey = source + filter + query
   return (
     <>
@@ -301,6 +304,30 @@ function Work(ctx: Context) {
           <span>Git commits</span>
         )}
         <Badge tone="info">{items.length}</Badge>
+        {columns.length > 1 && (
+          <label className="pv-select">
+            <select
+              aria-label="Jump to column"
+              value=""
+              onChange={(e) => {
+                board.current?.children[Number(e.target.value)]?.scrollIntoView({
+                  block: 'start',
+                  inline: 'start',
+                })
+              }}
+            >
+              <option value="" disabled>
+                Jump to column
+              </option>
+              {columns.map(([lane, stack], i) => (
+                <option key={lane} value={i}>
+                  {columnTitle(lane)} · {stack.length}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+        )}
         <SegmentedControl
           size="sm"
           aria-label="Filter work"
@@ -309,6 +336,7 @@ function Work(ctx: Context) {
           options={[
             { value: 'all', label: 'All' },
             { value: 'open', label: isPR ? 'Open' : 'Merges' },
+            ...(isPR ? [{ value: 'merged' as const, label: 'Merged' }] : []),
             { value: 'saved', label: 'Saved', icon: <Bookmark size={13} /> },
           ]}
         />
@@ -327,12 +355,11 @@ function Work(ctx: Context) {
           )}
         </div>
       ) : card ? (
-        <div key={groupKey} className="pv-board">
-          {[...lanes].map(([lane, stack]) => {
-            if (!stack.length) return null
+        <div key={groupKey} className="pv-board" ref={board}>
+          {columns.map(([lane, stack]) => {
             const state = lane as Status
             const Icon = isPR ? icons[state] : GitCommitHorizontal
-            const title = isPR ? statuses[state] : lane
+            const title = columnTitle(lane)
             return (
               <section key={lane} className="pv-column" aria-label={title}>
                 <h3 data-state={isPR ? state : undefined}>
@@ -347,6 +374,9 @@ function Work(ctx: Context) {
         </div>
       ) : (
         <div key={groupKey} className="pv-list">
+          {filter === 'merged' && (
+            <p className="pv-note">Newest opened first. Merge dates are unavailable.</p>
+          )}
           <Batch items={items}>{render}</Batch>
         </div>
       )}
@@ -504,7 +534,11 @@ function Directory({ query, data, index, onCommit, onPull }: Context) {
                   </button>
                   <div className="pv-work">
                     <span>{count(commits.length, 'commit')}</span>
-                    {!!index.pulls.length && <span>{count(pulls.length, 'linked PR')}</span>}
+                    {!!index.pulls.length && (
+                      <span>
+                        {count(pulls.length, 'linked PR')} · {pulls.filter(open).length} open
+                      </span>
+                    )}
                   </div>
                   <Button
                     size="sm"
@@ -569,9 +603,7 @@ function PullSummary({ ctx, pull }: { ctx: Context; pull: Pull }) {
     <>
       <div className="pv-line pv-wrap">
         <GitBranch size={15} />
-        <span className="pv-cut" title={pull.branch}>
-          {pull.branch}
-        </span>
+        <span className="pv-full-branch">{pull.branch}</span>
         <span>Opened {new Date(pull.openedAt).toLocaleDateString()}</span>
       </div>
       <div className="pv-tools">
@@ -822,9 +854,13 @@ function Reviews(ctx: Context) {
                   </div>
                 )}
                 <PullSummary ctx={ctx} pull={active} />
+                <p className="pv-note">
+                  Review status comes from imported activity. Individual review requests are
+                  unavailable.
+                </p>
                 <div className="pv-tools">
                   <label htmlFor="pv-draft">
-                    <strong>Draft review</strong>
+                    <strong>Private review draft</strong>
                   </label>
                   <textarea
                     id="pv-draft"
@@ -865,11 +901,13 @@ function ReviewWaits({
   now: number
   onSelect: (pull: Pull) => void
 }) {
+  const [showDrafts, setShowDrafts] = useState(false)
+  const drafts = pulls.filter((p) => p.state === 'draft')
   const pending = pulls
     .filter((p) => p.state === 'open' && p.review === 'waiting' && p.reviewedAt == null)
     .sort((a, b) => a.openedAt - b.openedAt)
   const measured = pulls
-    .filter((p) => p.reviewedAt != null)
+    .filter((p) => p.state !== 'draft' && p.reviewedAt != null)
     .sort((a, b) => b.reviewedAt! - b.openedAt - (a.reviewedAt! - a.openedAt))
   const avg =
     measured.length &&
@@ -883,6 +921,35 @@ function ReviewWaits({
             {measured.length ? elapsed(avg) + ' · ' + count(measured.length, 'PR') : 'Unavailable'}
           </span>
         </div>
+        <p className="pv-note">
+          Waits start when a PR opens. {drafts.length}{' '}
+          {drafts.length === 1 ? 'draft PR is' : 'draft PRs are'} excluded.
+        </p>
+        {drafts.length > 0 && (
+          <section className="pv-waits pv-drafts">
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-expanded={showDrafts}
+              onClick={() => setShowDrafts(!showDrafts)}
+            >
+              {showDrafts ? 'Hide draft PRs' : 'View draft PRs'}
+            </Button>
+            {showDrafts && (
+              <Batch items={drafts}>
+                {(p) => (
+                  <button className="pv-wait" key={p.number} onClick={() => onSelect(p)}>
+                    <GitPullRequestDraft size={15} />
+                    <span className="pv-cut">
+                      #{p.number} · {p.title}
+                    </span>
+                    <span>Open brief</span>
+                  </button>
+                )}
+              </Batch>
+            )}
+          </section>
+        )}
         {(
           [
             ['Waiting for a first review', pending],
@@ -907,7 +974,7 @@ function ReviewWaits({
             </Batch>
           </section>
         ))}
-        {measured.length + pending.length < pulls.length && (
+        {measured.length + pending.length + drafts.length < pulls.length && (
           <p className="pv-note">PRs without review timing are excluded.</p>
         )}
       </div>
@@ -941,8 +1008,12 @@ function Queue(ctx: Context) {
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'open', label: 'Open' },
-            { value: 'merged', label: 'Merged' },
+            { value: 'open', label: 'Open', count: pulls.filter((p) => p.state === 'open').length },
+            {
+              value: 'merged',
+              label: 'Merged',
+              count: pulls.filter((p) => p.state === 'merged').length,
+            },
           ]}
         />
       </header>
@@ -950,10 +1021,16 @@ function Queue(ctx: Context) {
         <div className="pv-center">
           <div className="pv-line">
             <GitBranch size={15} />
-            <span className="pv-cut">{data.name}</span>
+            <span className="pv-full-branch">{data.name}</span>
             {tab === 'open' && <Badge tone="success">{readyCount} ready</Badge>}
             <Badge>{count(items.length, 'PR')}</Badge>
           </div>
+          <p className="pv-note">
+            Target branch and queue membership are unavailable in this snapshot.{' '}
+            {tab === 'open'
+              ? 'Ready means approved with all recorded checks passing.'
+              : 'Merged PRs are ordered by when they opened.'}
+          </p>
           {current ? (
             <>
               <div className="pv-queue">
@@ -992,11 +1069,6 @@ function Queue(ctx: Context) {
                   )}
                 </Batch>
               </div>
-              <p className="pv-note">
-                {tab === 'open'
-                  ? 'Ready means approved with all recorded checks passing. The snapshot can’t verify queue positions or branch rules.'
-                  : 'Sorted by when each pull request opened.'}
-              </p>
               <article className="pv-queue-summary" key={current.number}>
                 <div className="pv-line">
                   <h2>

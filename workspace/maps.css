@@ -90,6 +90,10 @@
   min-width: 0;
   overflow: hidden;
 }
+.pc-map-branch {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .pc-map [data-stage='staging'] {
   --tone: var(--stage);
 }

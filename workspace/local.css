@@ -387,3 +387,19 @@
     transform: translateY(6px);
   }
 }
+.ls-mobile .ls-open-count {
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 550;
+  white-space: nowrap;
+  padding: 6px 0;
+  font-size: 12px;
+}
+.ls-mobile .ls-open-count + small {
+  margin-left: 0;
+}
+@media (max-width: 365px) {
+  .ls-mobile img {
+    width: 90px;
+  }
+}

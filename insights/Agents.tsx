@@ -5,6 +5,8 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
   Bot,
   CheckCheck,
+  CircleDashed,
+  CircleX,
   CirclePlay,
   Clock3,
   GitPullRequest,
@@ -27,6 +29,39 @@ import {
   type Run,
 } from './model'
 import { AgentMark, List, Metric, Missing, PageTitle, Pick, Status } from './shared'
+
+export function RunSetup() {
+  return (
+    <section className="pcx-panel pcx-run-setup">
+      <h2>Add agent runs</h2>
+      <small>
+        No agent runs imported. Git commits and pull requests alone cannot establish agent activity.
+      </small>
+      <ol>
+        <li>
+          Copy <code>examples/activity.json</code> to a private folder. Replace the example entries
+          with your own activity.
+        </li>
+        <li>
+          In <code>runs</code>, give each run an <code>agent</code> and a <code>startedAt</code>{' '}
+          timestamp with its time zone. Add <code>queuedAt</code> to measure waits.
+        </li>
+        <li>
+          List <code>steps</code> in order. Give each a <code>name</code> and a <code>status</code>{' '}
+          of passed, failed or pending.
+        </li>
+        <li>
+          Generate a new snapshot with <code>--activity</code> followed by the path to your JSON
+          file.
+        </li>
+      </ol>
+      <small>
+        Workload counts starts by hour. Run explorer lists results. Replay shows the recorded step
+        order without running any commands.
+      </small>
+    </section>
+  )
+}
 
 function RunCanvas({ run, data, onPull }: Pick<ViewProps, 'data' | 'onPull'> & { run: Run }) {
   const [step, setStep] = useState(run.steps.length)
@@ -60,6 +95,9 @@ function RunCanvas({ run, data, onPull }: Pick<ViewProps, 'data' | 'onPull'> & {
             <Status value={status(run.steps)} />
           </div>
           <small>{stamp(run.startedAt)}</small>
+          {!!run.steps.length && (
+            <small>Replay shows recorded step order. Playback speed is illustrative.</small>
+          )}
           {run.pr != null &&
             (pr ? (
               <button className="pcx-foot" onClick={() => onPull(pr.number)}>
@@ -82,7 +120,13 @@ function RunCanvas({ run, data, onPull }: Pick<ViewProps, 'data' | 'onPull'> & {
         {run.steps.slice(0, step).map((s, i) => (
           <div key={i} className="pcx-node pcx-panel">
             <div className="pcx-line">
-              <CheckCheck size={15} />
+              {s.status === 'failed' ? (
+                <CircleX size={15} />
+              ) : s.status === 'pending' ? (
+                <CircleDashed size={15} />
+              ) : (
+                <CheckCheck size={15} />
+              )}
               <span className="pcx-grow">Step {i + 1}</span>
               <Status value={s.status} />
             </div>
@@ -97,7 +141,9 @@ export function Agents({ data, query, onPull }: ViewProps) {
   const [filter, setFilter] = useState('all')
   const [selected, select] = useState<Run>()
   const [view, setView] = useState<'canvas' | 'steps'>('canvas')
-  const runs = matchingRuns(data, query).filter((r) => filter === 'all' || status(r.steps) === filter)
+  const runs = matchingRuns(data, query).filter(
+    (r) => filter === 'all' || status(r.steps) === filter,
+  )
   const active = selected && runs.includes(selected) ? selected : runs[0]
   const recorded = data.activity?.runs ?? []
   const names = [...new Set(recorded.map((r) => r.agent))].sort()
@@ -124,8 +170,12 @@ export function Agents({ data, query, onPull }: ViewProps) {
           ]}
         />
       </PageTitle>
-      {!active ? (
-        <Missing query={query} feed={!recorded.length ? 'agent runs' : undefined} />
+      {!recorded.length ? (
+        <div className="pcx-scroll">
+          <RunSetup />
+        </div>
+      ) : !active ? (
+        <Missing query={query} />
       ) : (
         <>
           {view === 'canvas' ? (
@@ -219,8 +269,12 @@ export function Workload({ data, query }: ViewProps) {
           />
         )}
       </PageTitle>
-      {!runs.length ? (
-        <Missing feed="agent runs" query={query} />
+      {!data.activity?.runs.length ? (
+        <div className="pcx-scroll">
+          <RunSetup />
+        </div>
+      ) : !runs.length ? (
+        <Missing query={query} />
       ) : (
         <div className="pcx-scroll">
           <div className="pcx-wrap">

@@ -68,6 +68,12 @@ test('viewer is offline with example, Git-only and imported activity', async (t)
     page.on('request', (r) => {
       if (!r.url().startsWith('file:')) errors.push('Unexpected request')
     })
+    page.on('websocket', () => errors.push('Unexpected socket'))
+    await page.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', () =>
+        console.error('Privacy policy violation'),
+      )
+    })
     await page.goto(url)
     const button = (name) => page.getByRole('button', { name, exact: true })
     const main = page.locator('main')
@@ -120,8 +126,28 @@ test('viewer is offline with example, Git-only and imported activity', async (t)
     await main.locator('article:last-child .ls-row').first().click()
     await page.locator('.ls-detail').waitFor()
     await page.keyboard.press('Escape')
+    await go('Board')
+    await main.getByLabel('Jump to column').waitFor({ state: 'attached' })
+    await go('List')
+    await main.getByRole('radio', { name: 'Merged', exact: true }).click()
+    await go('Reports')
+    const chooseReport = async (label) => {
+      const menu = main.getByLabel('Report', {exact:true})
+      if (await menu.isVisible()) await menu.selectOption({label})
+      else await main.getByRole('button',{name:label,exact:true}).click()
+    }
+    await chooseReport('File overlap')
+    await main
+      .getByText(/with paths to compare/)
+      .first()
+      .waitFor()
     await go('Reviews')
     assert.equal(await main.locator('.pv-review-row').count(), 3)
+    await main.getByText('Review waits', { exact: true }).first().click()
+    await main
+      .getByText(/draft PRs? (?:is|are) excluded/)
+      .first()
+      .waitFor()
     await go('Roadmap')
     await main
       .getByText(/Evidence export/)
@@ -129,7 +155,17 @@ test('viewer is offline with example, Git-only and imported activity', async (t)
       .waitFor()
     assert.match(await main.innerText(), /#284/)
     assert.match(await main.innerText(), /#273/)
+    await main.getByText('Commits', { exact: true }).first().click()
+    await main
+      .locator('.pc-map-summary')
+      .getByText(/Snapshot|Partial history/)
+      .first()
+      .waitFor()
     await go('Merge queue')
+    await main
+      .getByText(/Target branch and queue membership/)
+      .first()
+      .waitFor()
     await main.getByText(/#285/).first().waitFor()
     await page.keyboard.press('Control+k')
     await page.waitForFunction(
@@ -149,6 +185,10 @@ test('viewer is offline with example, Git-only and imported activity', async (t)
       .getByText(/--activity/)
       .first()
       .waitFor()
+    for (const label of ['Agents', 'Workload']) {
+      await go(label)
+      await main.getByText('Add agent runs', { exact: true }).first().waitFor()
+    }
     await page.goto(report('import' + width, withActivity) + '#canvas')
     await main.getByText(title, { exact: false }).first().waitFor()
     assert.equal(await main.locator('img[src=x]').count(), 0)

@@ -1,8 +1,16 @@
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Activity, ClipboardCheck, FileChartColumn, Files, GitPullRequest, Search } from 'lucide-react'
+import {
+  Activity,
+  ClipboardCheck,
+  FileChartColumn,
+  Files,
+  GitPullRequest,
+  Search,
+} from 'lucide-react'
 import { CommitList, List, Missing, Pick, Status } from './shared'
+import { RunSetup } from './Agents'
 import {
   count,
   DAY,
@@ -24,7 +32,11 @@ const pages = [
     icon: FileChartColumn,
     hint: 'Commits and pull requests opened in the 24 hours before this snapshot.',
   },
-  { name: 'Release gates', icon: GitPullRequest, hint: 'See the checks recorded for each release.' },
+  {
+    name: 'Release gates',
+    icon: GitPullRequest,
+    hint: 'Review recorded checks by release. Passing checks alone cannot confirm a deployment.',
+  },
   {
     name: 'File overlap',
     icon: Files,
@@ -33,7 +45,7 @@ const pages = [
   {
     name: 'Review packet',
     icon: ClipboardCheck,
-    hint: 'Review status and checks for each open pull request.',
+    hint: 'Review status and checks for open pull requests, drafts first.',
   },
   { name: 'Run explorer', icon: Activity, hint: 'Inspect the recorded steps for each agent run.' },
 ]
@@ -49,12 +61,19 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
   const recent = (ts: number) => ts >= data.created - DAY && ts <= data.created
   const recentCommits = data.commits.filter((c) => recent(c.time) && matchesCommit(query, c))
   const opened = pulls.filter((p) => recent(p.openedAt) && matchesPull(query, p))
-  const queue = active.filter((p) => matchesPull(query, p))
+  const queue = active
+    .filter((p) => matchesPull(query, p))
+    .sort(
+      (a, b) =>
+        Number(b.state === 'draft') - Number(a.state === 'draft') || b.openedAt - a.openedAt,
+    )
   const blocked = queue.filter((p) => status(p.checks) === 'failed' || p.review === 'changes')
   const approved = queue.filter(
     (p) => p.state === 'open' && p.review === 'approved' && status(p.checks) === 'passed',
   )
-  const runs = matchingRuns(data, query).filter((r) => filter === 'all' || filter === status(r.steps))
+  const runs = matchingRuns(data, query).filter(
+    (r) => filter === 'all' || filter === status(r.steps),
+  )
   const versions = releases.filter(
     (r) =>
       (filter === 'all' || r.stage === filter) &&
@@ -70,8 +89,11 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
       }
     // Group by commit set to avoid expanding every path by every matching PR.
     const changes = new Map<string, string[]>()
+    const comparable = new Set<Pull>()
     data.commits.forEach((c) => {
-      if (!lookup.has(c.id)) return
+      const linked = lookup.get(c.id)
+      if (!linked || !c.files.length) return
+      linked.forEach((p) => comparable.add(p))
       c.files.forEach((f) => {
         if (!changes.has(f.path)) changes.set(f.path, [])
         changes.get(f.path)!.push(c.id)
@@ -83,11 +105,15 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
       const key = ids.join(',')
       if (!groups.has(key)) groups.set(key, [...new Set(ids.flatMap((id) => lookup.get(id)!))])
       const related = groups.get(key)!
-      if (related.length >= 2 && (matches(query, path) || related.some((p) => matchesPull(query, p))))
+      if (
+        related.length >= 2 &&
+        (matches(query, path) || related.some((p) => matchesPull(query, p)))
+      )
         rows.push({ path, prs: related })
     }
-    return rows.sort((a, b) => b.prs.length - a.prs.length)
+    return { rows: rows.sort((a, b) => b.prs.length - a.prs.length), comparable: comparable.size }
   }
+  const shared = view === 2 && pulls.length ? overlap() : undefined
   const links = (ids: number[]) => (
     <div className="pcx-line">
       {ids.map((n) =>
@@ -132,6 +158,16 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
                 <small>
                   #{p.number} · {p.state} · {review(p)}
                 </small>
+                <div className="pcx-line">
+                  <small>Checks</small>
+                  <Status value={status(p.checks)} />
+                  {p.checks.length > 0 && (
+                    <small>
+                      {p.checks.filter((c) => c.status !== 'pending').length} of {p.checks.length}{' '}
+                      finished
+                    </small>
+                  )}
+                </div>
                 {details && (
                   <>
                     <small>
@@ -162,7 +198,9 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
     choose(n)
     changeFilter('all')
   }
-  const items = pages.map((p, i) => ({ ...p, i })).filter((p) => matches(term.toLowerCase(), p.name))
+  const items = pages
+    .map((p, i) => ({ ...p, i }))
+    .filter((p) => matches(term.toLowerCase(), p.name))
   return (
     <>
       <div className="pcx-side">
@@ -198,6 +236,12 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
             <div className="pcx-grow">
               <h2>{name}</h2>
               <small>{hint}</small>
+              <small className="pcx-run-scope">
+                {view === 4
+                  ? count(data.activity?.runs.length ?? 0, 'run')
+                  : count(pulls.length, 'PR') + ' · ' + count(data.commits.length, 'commit')}{' '}
+                loaded
+              </small>
             </div>
             <Badge>{data.demo ? 'Sample' : 'Local'}</Badge>
           </div>
@@ -206,7 +250,8 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
               {pulls.length > 0 && prRows('Last 24 hours', opened)}
               {blocked.length > 0 &&
                 prRows('Failed checks or changes requested · all open and draft PRs', blocked)}
-              {approved.length > 0 && prRows('Approved with passing checks · all open PRs', approved)}
+              {approved.length > 0 &&
+                prRows('Approved with passing checks · all open PRs', approved)}
               <div className="pcx-block">
                 <div className="pcx-line">
                   <strong className="pcx-grow">Recent commits</strong>
@@ -259,13 +304,26 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
               </>
             ))}
           {view === 2 &&
-            (!pulls.length ? (
+            (!shared ? (
               <Missing feed="pull requests" />
             ) : (
               <div className="pcx-panel">
+                <div className="pcx-content">
+                  <strong>
+                    {shared.comparable} of {count(active.length, 'active PR')} with paths to compare
+                  </strong>
+                  <small>
+                    Only paths on linked commits in this snapshot are visible. A shared path alone
+                    cannot establish a conflict.
+                  </small>
+                </div>
                 <List
-                  items={overlap()}
-                  empty="No shared paths found in the matching pull requests."
+                  items={shared.rows}
+                  empty={
+                    shared.comparable < 2
+                      ? 'At least two open or draft PRs need visible paths.'
+                      : 'No shared paths found in the matching pull requests.'
+                  }
                   render={(r) => (
                     <div className="pcx-content" key={r.path}>
                       <strong>{r.path}</strong>
@@ -292,15 +350,15 @@ export function Reports({ data, query, onCommit, onPull }: ViewProps) {
                   onChange={changeFilter}
                 />
                 {prRows(
-                  'Open pull requests',
-                  queue.filter((p) => p.state === 'open' && (filter === 'all' || p.review === filter)),
+                  'Open pull requests and drafts',
+                  queue.filter((p) => filter === 'all' || p.review === filter),
                   true,
                 )}
               </>
             ))}
           {view === 4 &&
             (!data.activity?.runs.length ? (
-              <Missing feed="agent runs" />
+              <RunSetup />
             ) : (
               <>
                 <Pick

@@ -38,6 +38,7 @@ const releases = [...data.activity.releases].sort(
 )
 const staged = releases.filter((r) => r.stage === 'staging')
 const shipped = releases.filter((r) => r.stage === 'production')
+const partial = data.excluded > 0 || data.commits.some((c) => c.parents.some((id) => !byId.has(id)))
 const count = (n: number, label: string) => n + ' ' + label + (n === 1 ? '' : 's')
 
 function ReleasePicker({
@@ -149,6 +150,7 @@ function ReleaseHistory({ filters, onPull }: { filters: string[]; onPull: Action
         <span>{count(visible.length, 'release')}</span>
         <span>{visible.filter((v) => v.prod).length} in production</span>
         <span>{visible.filter((v) => !v.prod).length} staging only</span>
+        <span>Environments from imported releases · Target branches unavailable</span>
       </div>
       {!visible.length ? (
         <EmptyState bare tall title="No matching releases" text="Try another PR or release name." />
@@ -367,7 +369,7 @@ function Comparison({ filters, onPull }: { filters: string[]; onPull: Action['on
                         <ChevronRight size={14} />
                       </span>
                       <strong>{p.title}</strong>
-                      <span className="pc-map-cut">{p.branch}</span>
+                      <span className="pc-map-branch">{p.branch}</span>
                     </button>
                   )
                 })}
@@ -437,7 +439,14 @@ function History({ filters, onCommit }: { filters: string[]; onCommit: Action['o
   return (
     <div className="pc-map-grid">
       <div className="pc-map-summary">
-        <span>{count(points.length, 'commit')}</span>
+        <Badge tone={partial ? 'warning' : 'neutral'}>
+          {partial ? 'Partial history' : 'Snapshot'}
+        </Badge>
+        <span>
+          {points.length < data.commits.length && points.length + ' of '}
+          {count(data.commits.length, 'commit')}
+        </span>
+        {data.excluded > 0 && <span>{count(data.excluded, 'branch tip')} excluded</span>}
         <span>Only links between visible commits are shown.</span>
       </div>
       <div

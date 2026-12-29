@@ -224,7 +224,7 @@ function App() {
               }
             }}
             ref={input}
-            placeholder="Search..."
+            placeholder="Search snapshot"
             aria-label="Search this view"
           />
           {!query && <kbd>⌘ K</kbd>}
@@ -380,6 +380,15 @@ function App() {
                 onClick={() => (focus ? setFocus(false) : showDrawer(true))}
               />
               <img src={wordmark} alt="PullContext" />
+              {data.activity.pulls.length > 0 && (
+                <button
+                  className="ls-open-count"
+                  onClick={() => inspect({ kind: 'group', label: 'Open PRs', rows: open })}
+                  title="Open pull requests in this snapshot"
+                >
+                  {open.length} open
+                </button>
+              )}
               <small>
                 <LockKeyhole size={12} />
                 {data.demo ? 'Demo' : 'Offline'}

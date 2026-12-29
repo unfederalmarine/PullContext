@@ -2,6 +2,16 @@
 
 Local converts committed Git history into a single offline HTML report. Treat repository metadata and activity imports as private, untrusted text. Use the fictional demo or disposable test repositories for development.
 
+## Privacy boundary for every agent
+
+This repository ships the offline edition. It must work with no account, server, database, secrets or external runtime connections. Treat any change crossing that boundary as a release blocker.
+
+- Never port a hosted service, registration, authorization flow, session, cookie, database client, MCP server, cloud SDK, analytics beacon, remote endpoint, URL shortener, webhook, remote asset or background update into this repository. Do not embed tokens, credentials, private code, customer data, production configuration, account identifiers, internal paths or private dependency URLs in source, examples, output, history, logs or screenshots.
+- The only possible connector is an explicitly requested, separately reviewed read-only GitHub connector. None is enabled today. Keep it outside the viewer, opt in for a single selected repository and fetch metadata only. Use GitHub’s API directly. No write grants, prompts for secrets in the viewer, token storage, redirects to other hosts, proxies, callbacks or fallback services. Do not widen the offline viewer policy or enable Git transports to add it.
+- Use local Git history or a user-supplied activity JSON file. Reports include private metadata. Never upload a report, source file, diff or trace. Keep network denial in effect during tests. Use fictional fixtures only.
+- Do not vendor proprietary or unreviewed third-party code. Review licenses, provenance, lockfile changes and the compiled viewer before accepting any new package. Only vetted redistributable UI dependencies may be bundled. Dependency installation and GitHub CI are build tasks, never part of viewing a report.
+- Verify every change with the isolation tests and browser suite below. If a check detects sensitive material, stop export, remove it from release inputs and report the affected file privately without printing its contents. Never silence the guard to pass CI.
+
 ## Start here
 
 - Read [README.md](README.md), [SECURITY.md](SECURITY.md) and the relevant tests first. Use Node.js 24 and Git with `--no-lazy-fetch`. The checked-in viewer runs without a package install or server.

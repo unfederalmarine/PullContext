@@ -9,6 +9,7 @@ import {
   count,
   day,
   folder,
+  folderTiles,
   matchesCommit,
   series,
   summarize,
@@ -61,7 +62,8 @@ function ActivityChart({
               fill="none"
               vectorEffect="non-scaling-stroke"
               stroke={i ? '#965fff' : '#367bff'}
-              strokeWidth="2"
+              strokeWidth={i ? 3 : 2}
+              strokeDasharray={i ? '6 8' : undefined}
               points={bins.map((b, j) => x(j) + ',' + y(b[key])).join(' ')}
             />
           ))}
@@ -88,7 +90,7 @@ function ActivityChart({
                   y2={y(b[key]) + 0.01}
                   stroke={k ? '#965fff' : '#367bff'}
                   strokeLinecap="round"
-                  strokeWidth={bins.length === 1 || i === focus ? 7 : 3}
+                  strokeWidth={bins.length === 1 || i === focus ? (k ? 4 : 8) : k ? 2 : 4}
                   vectorEffect="non-scaling-stroke"
                 />
               </svg>
@@ -101,13 +103,17 @@ function ActivityChart({
         {bins.length > 1 && <small>{day(bins[bins.length - 1].to)}</small>}
       </div>
       <small>
-        {focus != null && bins[focus] ? label(bins[focus]) : 'Select a point to inspect commits.'}
+        {focus != null && bins[focus]
+          ? label(bins[focus])
+          : churn && bins.every((b) => b.added === b.removed)
+            ? 'Added and removed lines match in every interval.'
+            : 'Select a point to inspect commits.'}
       </small>
     </div>
   )
 }
 
-type Tile = { name: string; amount: number; color: number }
+type Tile = ReturnType<typeof folderTiles>[number]
 function Treemap({
   tiles,
   pick,
@@ -128,6 +134,7 @@ function Treemap({
         onClick={() => pick(t)}
       >
         <strong>{t.name}</strong>
+        {t.color !== 6 && t.name !== t.folders[0] && <span>{t.folders[0]}</span>}
         <span>{t.amount}</span>
       </button>
     )
@@ -150,11 +157,71 @@ function Treemap({
   )
 }
 
+function FolderLabels({
+  areas,
+  labels,
+  close,
+}: {
+  areas: [string, number][]
+  labels: ReadonlyMap<string, string>
+  close: (next?: Map<string, string>) => void
+}) {
+  const [source, setSource] = useState(areas[0][0])
+  const [name, setName] = useState(labels.get(source) ?? '')
+  function save(value: string) {
+    const next = new Map(labels)
+    if (value) next.set(source, value)
+    else next.delete(source)
+    close(next)
+  }
+  return (
+    <form
+      className="pcx-area-label"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (name.trim()) save(name.trim())
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') close()
+      }}
+    >
+      <small>Labels appear in this map and its file rankings until you leave Analytics.</small>
+      <Pick
+        label="Folder to label"
+        choices={areas.map(([key]) => [key, key])}
+        value={source}
+        onChange={(key) => {
+          setSource(key)
+          setName(labels.get(key) ?? '')
+        }}
+      />
+      <input
+        autoFocus
+        aria-label="Local area name"
+        placeholder="Area name"
+        maxLength={60}
+        className="pcx-select"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <div className="pcx-line">
+        <Button size="sm" type="submit" disabled={!name.trim()}>Apply label</Button>
+        <Button size="sm" variant="secondary" type="button" onClick={() => close()}>Cancel</Button>
+        {labels.has(source) && (
+          <Button size="sm" variant="ghost" type="button" onClick={() => save('')}>Reset</Button>
+        )}
+      </div>
+    </form>
+  )
+}
+
 type Focus = { title: string; test: (c: Commit) => boolean }
 export function Analytics({ data, query, onCommit }: ViewProps) {
   const [range, setRange] = useState('all')
   const [mode, change] = useState<'overview' | 'churn' | 'files' | 'authors'>('overview')
   const [filter, focus] = useState<Focus>()
+  const [editing, setEditing] = useState(false)
+  const [labels, setLabels] = useState(() => new Map<string, string>())
   const commits = useMemo(
     () =>
       data.commits.filter(
@@ -166,11 +233,16 @@ export function Analytics({ data, query, onCommit }: ViewProps) {
     [data, query, range],
   )
   const stats = useMemo(() => summarize(commits), [commits])
-  const { authors, files, areas, added, removed, touches } = stats
+  const { authors, files, areas, added, removed, touches, withPaths, skippedMerges, binaries } = stats
   const churn = mode === 'churn'
-  const tiles = areas.slice(0, 6).map(([name, amount], i) => ({ name, amount, color: i }))
-  if (areas.length > 6)
-    tiles.push({ name: 'Other folders', amount: areas.slice(6).reduce((n, t) => n + t[1], 0), color: 6 })
+  const tiles = folderTiles(areas, labels)
+  const coverage = [
+    withPaths + ' of ' + count(commits.length, 'commit') + ' with file paths',
+    count(touches, 'file change'),
+    skippedMerges ? count(skippedMerges, 'merge diff') + ' omitted' : '',
+    binaries ? count(binaries, 'binary change') + ' without line counts' : '',
+    data.excluded ? count(data.excluded, 'branch tip') + ' outside the snapshot' : '',
+  ].filter(Boolean).join(' · ')
   const drill = filter ? commits.filter(filter.test) : commits
   const show = (f: Focus) => {
     focus(f)
@@ -182,6 +254,7 @@ export function Analytics({ data, query, onCommit }: ViewProps) {
         <strong className="pcx-grow">{churn ? 'Lines changed' : 'File hotspots'}</strong>
         <small>{churn ? 'Added / removed' : 'Commits'}</small>
       </div>
+      <small className="pcx-file-coverage">{coverage}</small>
       <List
         items={churn ? [...files].sort((a, b) => b.added + b.removed - a.added - a.removed) : files}
         limit={mode === 'overview' ? 6 : 12}
@@ -191,7 +264,10 @@ export function Analytics({ data, query, onCommit }: ViewProps) {
             className="pcx-row"
             onClick={() => show({ title: f.path, test: (c) => c.files.some((x) => x.path === f.path) })}
           >
-            <span className="pcx-grow">{f.path}</span>
+            <span className="pcx-grow">
+              {f.path}
+              {labels.has(folder(f.path)) && <small>{labels.get(folder(f.path))}</small>}
+            </span>
             {churn ? (
               <span>
                 <span className="pcx-added">+{f.added}</span>{' '}
@@ -252,6 +328,7 @@ export function Analytics({ data, query, onCommit }: ViewProps) {
             value={range}
             onChange={(v) => {
               focus(undefined)
+              setEditing(false)
               setRange(v)
             }}
           />
@@ -263,6 +340,7 @@ export function Analytics({ data, query, onCommit }: ViewProps) {
             value={mode}
             onChange={(v) => {
               focus(undefined)
+              setEditing(false)
               change(v)
             }}
             options={[
@@ -288,7 +366,7 @@ export function Analytics({ data, query, onCommit }: ViewProps) {
                 icon={<Files size={16} />}
                 title="Changed files"
                 value={files.length.toLocaleString()}
-                note={count(touches, 'file change')}
+                note={withPaths + ' of ' + count(commits.length, 'commit') + ' with paths'}
               />
               <Metric
                 icon={<ChartNoAxesCombined size={16} />}
@@ -308,7 +386,9 @@ export function Analytics({ data, query, onCommit }: ViewProps) {
                 <div className="pcx-panel pcx-plot">
                   <div className="pcx-line">
                     <strong className="pcx-grow">{churn ? 'Code churn' : 'Commit activity'}</strong>
-                    <small>{churn ? 'Added · Removed' : 'UTC'}</small>
+                    <small className={churn ? 'pcx-churn-legend' : undefined}>
+                      {churn ? <><i /> Added <i /> Removed</> : 'UTC'}
+                    </small>
                   </div>
                   <h3>{churn ? count(added + removed, 'line') : count(commits.length, 'commit')}</h3>
                   <ActivityChart
@@ -327,21 +407,36 @@ export function Analytics({ data, query, onCommit }: ViewProps) {
                     <LayoutDashboard size={15} />
                     <strong className="pcx-grow">Changes by folder</strong>
                     <small>{count(touches, 'change')}</small>
+                    {!!areas.length && !editing && (
+                      <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+                        Label area
+                      </Button>
+                    )}
                   </div>
+                  {!!areas.length && editing && (
+                    <FolderLabels
+                      key={query}
+                      areas={areas}
+                      labels={labels}
+                      close={(next) => {
+                        if (next) {
+                          setLabels(next)
+                          focus(undefined)
+                        }
+                        setEditing(false)
+                      }}
+                    />
+                  )}
                   <div className="pcx-panel">
                     <Treemap
                       tiles={tiles}
-                      pick={(tile) =>
+                      pick={(tile) => {
+                        const included = new Set(tile.folders)
                         show({
                           title: tile.name,
-                          test: (c) =>
-                            c.files.some((f) =>
-                              tile.color === 6
-                                ? !tiles.slice(0, 6).some((t) => t.name === folder(f.path))
-                                : folder(f.path) === tile.name,
-                            ),
+                          test: (c) => c.files.some((f) => included.has(folder(f.path))),
                         })
-                      }
+                      }}
                     />
                   </div>
                 </div>

@@ -61,7 +61,11 @@ export function Review({
     >
       <div className="wt-review">
         <div className="review-heading">
-          {tip ? <Portrait name={tip.author} demo={demo} size={30} /> : <GitPullRequest size={21} />}
+          {tip ? (
+            <Portrait name={tip.author} demo={demo} size={30} />
+          ) : (
+            <GitPullRequest size={21} />
+          )}
           <div className="review-copy">
             <strong>{p.title}</strong>
             <span>
@@ -109,8 +113,15 @@ export function Review({
                   )}
                 </div>
               ))}
-              {files.length > 5 && <small className="muted">+ {files.length - 5} more files</small>}
+              {files.length > 5 && (
+                <small className="muted">Preview · 5 of {files.length} files</small>
+              )}
             </div>
+          )}
+          {count < p.commits.length && (
+            <small className="muted">
+              File and line totals cover only the linked commits in this snapshot.
+            </small>
           )}
           <div className="stats">
             <span>Checks</span>

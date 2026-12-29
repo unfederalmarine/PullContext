@@ -19,6 +19,7 @@ export type Pull = {
 }
 export type Commit = {
   id: string
+  parents?: string[]
   author: string
   subject: string
   time: number
@@ -28,6 +29,7 @@ export type Snapshot = {
   name: string
   demo: boolean
   created: number
+  excluded?: number
   commits: Commit[]
   activity?: {
     runs: Run[]
@@ -62,11 +64,15 @@ export const count = (n: number, name: string) => n.toLocaleString() + ' ' + nam
 
 export function duration(ms: number | null) {
   if (ms == null) return '—'
-  if (ms < 1000) return ms === 0 ? '0s' : '<1s'
+  if (ms < 3600000) {
+    const ticks = Math.round(ms / 100)
+    if (ms > 0 && !ticks) return '<0.1s'
+    if (ticks < 600) return ticks / 10 + 's'
+    if (ticks === 36000) return '1h'
+    const remainder = (ticks % 600) / 10
+    return Math.floor(ticks / 600) + 'm' + (remainder ? ' ' + remainder + 's' : '')
+  }
   const mins = Math.floor(ms / 60000)
-  if (!mins) return Math.floor(ms / 1000) + 's'
-  if (mins < 60)
-    return mins + 'm' + (ms % 60000 >= 1000 ? ' ' + Math.floor((ms % 60000) / 1000) + 's' : '')
   if (mins < 1440) return Math.floor(mins / 60) + 'h' + (mins % 60 ? ' ' + (mins % 60) + 'm' : '')
   return Math.floor(mins / 1440) + 'd ' + Math.floor((mins % 1440) / 60) + 'h'
 }
@@ -132,16 +138,41 @@ export function workload(runs: Run[]) {
 
 // The first path component groups changes by folder. Root files have a separate bucket.
 export const folder = (path: string) => (path.includes('/') ? path.slice(0, path.indexOf('/')) : '/')
+// Labels are local to the mounted view. The underlying folders stay distinct
+// even if two names coincide, so a label can never change the evidence.
+export function folderTiles(areas: [string, number][], labels: ReadonlyMap<string, string>) {
+  const tiles = areas.slice(0, 6).map(([key, amount], color) => ({
+    name: labels.get(key) ?? key,
+    folders: [key],
+    amount,
+    color,
+  }))
+  const rest = areas.slice(6)
+  if (rest.length)
+    tiles.push({
+      name: 'Other folders',
+      folders: rest.map(([key]) => key),
+      amount: rest.reduce((n, [, amount]) => n + amount, 0),
+      color: 6,
+    })
+  return tiles
+}
 export function summarize(commits: Commit[]) {
   const authors = new Map<string, number>()
   const areas = new Map<string, number>()
   const files = new Map<string, { path: string; added: number; removed: number; touches: number }>()
   let added = 0,
     removed = 0,
-    touches = 0
+    touches = 0,
+    withPaths = 0,
+    skippedMerges = 0,
+    binaries = 0
   for (const c of commits) {
     authors.set(c.author, (authors.get(c.author) ?? 0) + 1)
+    if (c.files.length) withPaths++
+    else if ((c.parents?.length ?? 0) > 1) skippedMerges++
     for (const f of c.files) {
+      if (f.binary) binaries++
       const bucket = folder(f.path)
       areas.set(bucket, (areas.get(bucket) ?? 0) + 1)
       const file = files.get(f.path) ?? { path: f.path, added: 0, removed: 0, touches: 0 }
@@ -160,6 +191,9 @@ export function summarize(commits: Commit[]) {
     added,
     removed,
     touches,
+    withPaths,
+    skippedMerges,
+    binaries,
     areas: ranked(areas),
     authors: ranked(authors),
     files: Array.from(files.values()).sort(

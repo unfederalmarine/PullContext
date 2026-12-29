@@ -16,6 +16,10 @@ For real checkouts, the reader invokes Git directly with fixed options. It disab
 
 The report includes the project directory name, branches, commit and parent IDs, author display names, timestamps, subjects, changed paths, line counts and supplied activity. A title or path can still contain a secret. Import only the [documented fields](docs/guide.md) and avoid pasting sensitive text. Format validation cannot identify every secret.
 
+## Offline boundary
+
+This edition has no database client, hosted sign-in, token store, remote GitHub connection, MCP service or telemetry. Git reads existing local objects with network transports disabled. The viewer rejects network connections, external frames and workers. Settings and labels stay in memory. Run the isolation tests against source and the bundled viewer, then the browser suite with networking disabled. See [AGENTS.md](AGENTS.md) for the rules that apply to any proposed GitHub adapter.
+
 ## Handle snapshots like your repository
 
 - Each run writes one self-contained HTML file. The default is a new temporary folder. New files request owner-only permissions on systems that support them. Choose a private directory outside shared or backed-up locations.

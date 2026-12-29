@@ -1,10 +1,41 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { example } from '../src/example.mjs'
-import { DAY, status, workload, matchingRuns, series, summarize } from './model.ts'
+import { DAY, status, workload, matchingRuns, series, summarize, duration, folderTiles } from './model.ts'
 
 const created = Date.UTC(2026, 11, 29, 15, 0)
 const demo = example(created)
+
+test('short durations retain seconds and round cleanly across units', () => {
+  assert.equal(duration(113500), '1m 53.5s')
+  assert.equal(duration(59999), '1m')
+  assert.equal(duration(3600000), '1h')
+})
+
+test('folder names do not change evidence, even with repeated names or a remainder tile', () => {
+  const areas = Array.from({ length: 8 }, (_, i) => ['folder-' + i, 8 - i])
+  const labels = new Map([['folder-0', 'Portal'], ['folder-1', 'Portal']])
+  const tiles = folderTiles(areas, labels)
+  assert.equal(tiles[0].name, 'Portal')
+  assert.equal(tiles[1].name, 'Portal')
+  assert.deepEqual(tiles[0].folders, ['folder-0'])
+  assert.deepEqual(tiles[1].folders, ['folder-1'])
+  assert.deepEqual(tiles.at(-1).folders, ['folder-6', 'folder-7'])
+  assert.equal(tiles.reduce((sum, tile) => sum + tile.amount, 0), 36)
+})
+
+test('file coverage distinguishes merge diffs, empty commits and binary changes', () => {
+  const commit = demo.commits[0]
+  const stats = summarize([
+    { ...commit, files: [], parents: ['first', 'second'] },
+    { ...commit, files: [], parents: ['one'] },
+    { ...commit, files: [{ path: 'report.bin', added: 0, removed: 0, binary: true }] },
+  ])
+  assert.equal(stats.withPaths, 1)
+  assert.equal(stats.skippedMerges, 1)
+  assert.equal(stats.binaries, 1)
+  assert.equal(stats.touches, 1)
+})
 
 test('workload groups UTC starts and excludes unrecorded waits', () => {
   const rows = matchingRuns(demo, '')

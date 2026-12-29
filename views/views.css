@@ -100,8 +100,10 @@
   display: inline-flex;
   align-items: center;
   position: relative;
+  max-width: 100%;
 }
 .pv-select select {
+  max-width: 100%;
   appearance: none;
   background: var(--surface);
   font-size: 12px;
@@ -553,6 +555,13 @@
 .pv-views .pv-note {
   margin: 10px 1px 0;
   line-height: 1.5;
+}
+.pv-full-branch {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pv-drafts {
+  margin-top: 10px;
 }
 .pv-queue-summary {
   margin-top: 24px;
