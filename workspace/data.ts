@@ -16,9 +16,23 @@ export type Request = {
   review: 'approved' | 'changes' | 'waiting'
   checks: Check[]
   openedAt: number
+  author?: string
+  targetBranch?: string
+  mergedBy?: string
+  reviewers?: string[]
+  labels?: string[]
+  dependsOn?: number[]
+  mergedAt?: number
+  updatedAt?: number
+  queuedAt?: number
   reviewedAt: number | null
 }
 export type Release = {
+  sourceBranch?: string
+  targetBranch?: string
+  mergedBy?: string
+  author?: string
+  number?: number
   name: string
   time: number | null
   stage: 'staging' | 'production'

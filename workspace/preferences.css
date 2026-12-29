@@ -1,0 +1,168 @@
+.ls-branches,
+.ls-customize > div {
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+.ls-branches {
+  margin-bottom: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.ls-branches > div,
+.ls-customize header,
+.ls-branches label,
+.ls-colors {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ls-branches small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.ls-branches label select {
+  width: 50%;
+  min-width: min(140px, 100%);
+  max-width: 100%;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px;
+}
+.ls-customize {
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 16px;
+  width: min(400px, 95vw);
+  padding: 0;
+  margin: auto;
+}
+.ls-customize::backdrop {
+  background: #151d323d;
+}
+.ls-customize > div {
+  padding: 22px;
+  gap: 18px;
+}
+.ls-customize h2 {
+  font-size: 17px;
+}
+.ls-swatches {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ls-swatches button {
+  font-size: 12px;
+  display: grid;
+  gap: 7px;
+  justify-content: stretch;
+  text-align: center;
+}
+.ls-preview {
+  width: 100%;
+  height: 65px;
+  border-radius: 9px;
+  background-color: var(--canvas);
+  border: 1px solid var(--line);
+}
+.ls-preview.ls-sky {
+  height: 65px;
+  padding: 0;
+  background-position: center 90%;
+}
+.ls-preview.ls-grid {
+  background-image:
+    linear-gradient(90deg, var(--line) 1px, transparent 1px),
+    linear-gradient(var(--line) 1px, transparent 1px);
+  background-size: 15px 15px;
+}
+.ls-preview.ls-dots {
+  background-image: radial-gradient(var(--muted) 0.7px, transparent 1px);
+  background-size: 10px 10px;
+}
+.ls-swatches button[aria-pressed='true'] span,
+.ls-colors button[aria-pressed='true'] {
+  outline: 2px solid var(--strong);
+  outline-offset: 2px;
+}
+.ls-colors {
+  gap: 5px;
+}
+.ls-colors button {
+  display: grid;
+  place-content: center;
+  width: clamp(26px, 7vw, 32px);
+  height: clamp(26px, 7vw, 32px);
+  color: white;
+  border-radius: 50%;
+}
+.ls-options {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  min-width: 0;
+}
+.ls-options label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+.ls-options select {
+  color: var(--ink);
+  background-color: var(--surface);
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  padding: 6px;
+  max-width: 80%;
+}
+.ls-options input {
+  accent-color: var(--accent);
+}
+.ls-reset {
+  font-size: 12px;
+  color: var(--strong);
+}
+.app[data-dashed] .worktree .tracks path:not([stroke-dasharray]) {
+  stroke-dasharray: 5 5;
+}
+.app[data-dashed] .worktree .wt-fork path {
+  stroke-dasharray: 5 4;
+}
+.app[data-compact] .pcx-row,
+.app[data-compact] .ls-row,
+.app[data-compact] .pv-review-row {
+  padding-block: 5px;
+}
+.app[data-compact] .ui-as-side__item {
+  min-height: 26px;
+  padding-block: 3px;
+}
+.app[data-compact] .wt-column {
+  gap: 11px;
+}
+.ls-customize {
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+.ls-compare {
+  display: grid;
+  gap: 6px;
+  border-radius: 10px;
+  background: var(--soft);
+  padding: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.ls-detail select {
+  max-width: 100%;
+}

@@ -12,6 +12,10 @@ import {
   GitCommitHorizontal,
   GitPullRequest,
   Search,
+  Layers,
+  Minus,
+  Plus,
+  Maximize,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -27,10 +31,12 @@ import {
   date,
   matches,
   search,
+  reachable,
   type Action,
   type Entry,
   type Release,
 } from './data'
+import { MapPanel, RelatedPull, Identity, Checks, pullText } from './MapPanel'
 import './maps.css'
 
 const releases = [...data.activity.releases].sort(
@@ -56,6 +62,7 @@ function ReleasePicker({
       <div className="pc-map-rail">
         <GitBranch size={15} />
         {title}
+        {value.targetBranch && <bdi className="pc-map-cut">{value.targetBranch}</bdi>}
         <span />
       </div>
       <div className="pc-map-line">
@@ -101,7 +108,7 @@ function ReleasePicker({
 }
 
 // Pair only same-name records with the same PR set and a known staging date
-// preceding production. The export contains no merge actor or branch names.
+// preceding production. Missing timestamps never establish a promotion.
 function releaseHistory() {
   const used = new Set<Release>()
   const history: { stage?: Release; prod?: Release }[] = []
@@ -111,6 +118,7 @@ function releaseHistory() {
       (s) =>
         !used.has(s) &&
         s.name === prod.name &&
+        (!s.targetBranch || !prod.sourceBranch || s.targetBranch === prod.sourceBranch) &&
         s.time != null &&
         prod.time != null &&
         s.time <= prod.time &&
@@ -126,118 +134,349 @@ function releaseHistory() {
 }
 const timeline = releaseHistory()
 
+type Milestone = (typeof timeline)[number]
+
+function ReleaseDetail({
+  item,
+  onPull,
+  close,
+}: {
+  item: Milestone
+  onPull: Action['onPull']
+  close: () => void
+}) {
+  const [term, filter] = useState('')
+  const [role, setRole] = useState<'both' | 'authors' | 'mergers'>('both')
+  const release = (item.prod ?? item.stage)!
+  const rows = release.prs.filter((n) => matches(pullText(n), term))
+  return (
+    <MapPanel title="Release details" close={close}>
+      <Badge tone={item.prod ? 'success' : 'info'}>
+        {item.prod ? 'In production' : 'On staging'}
+      </Badge>
+      <h2>Release {release.name}</h2>
+      {[item.stage, item.prod].map(
+        (r) =>
+          r && (
+            <section key={r.stage}>
+              <h3>
+                {r.stage === 'staging' ? 'Staging' : 'Production'} · <time>{date(r.time)}</time>
+              </h3>
+              {(r.sourceBranch || r.targetBranch) && (
+                <p>
+                  {r.sourceBranch && <bdi>{r.sourceBranch}</bdi>}
+                  {r.sourceBranch && r.targetBranch
+                    ? ' → '
+                    : r.targetBranch
+                      ? 'Target '
+                      : ' (source)'}
+                  {r.targetBranch && <bdi>{r.targetBranch}</bdi>}
+                </p>
+              )}
+              {r.number &&
+                (byNumber.has(r.number) ? (
+                  <button className="pc-map-path" onClick={() => onPull(r.number!)}>
+                    Release PR #{r.number}
+                    <ChevronRight size={14} />
+                  </button>
+                ) : (
+                  <p>Release PR #{r.number}</p>
+                ))}
+              <Identity label="Author" name={r.author} />
+              <Identity label="Merged by" name={r.mergedBy} />
+              <Checks checks={r.checks} />
+            </section>
+          ),
+      )}
+      <h3>Included pull requests · {release.prs.length}</h3>
+      {!!release.prs.length && (
+        <>
+          <TextField
+            size="sm"
+            type="search"
+            placeholder="Filter by PR or person"
+            aria-label="Filter release PRs"
+            value={term}
+            onChange={(e) => filter(e.target.value)}
+            clearable
+            onClear={() => filter('')}
+          />
+          <SegmentedControl
+            size="sm"
+            aria-label="Attribution"
+            value={role}
+            onChange={setRole}
+            options={[
+              { value: 'both', label: 'Both' },
+              { value: 'authors', label: 'Authors' },
+              { value: 'mergers', label: 'Merged by' },
+            ]}
+          />
+        </>
+      )}
+      {rows.map((id) => (
+        <RelatedPull key={id} id={id} role={role} onPull={onPull} />
+      ))}
+      {!rows.length && (
+        <p>{release.prs.length ? 'No matching pull requests.' : 'No pull requests recorded.'}</p>
+      )}
+    </MapPanel>
+  )
+}
+
+function railBranch(events: Release[]) {
+  const targets = new Set(events.map((e) => e.targetBranch))
+  return targets.size === 1 ? events[0]?.targetBranch : undefined
+}
+
 function ReleaseHistory({ filters, onPull }: { filters: string[]; onPull: Action['onPull'] }) {
   const scroll = useRef<HTMLDivElement>(null)
   const [query, term] = filters
-  const visible = timeline.filter(({ stage, prod }) => {
-    const release = (stage ?? prod)!
-    return filters.every(
-      (q) =>
-        matches(release.name, q) ||
-        release.prs.some((id) => {
-          const p = byNumber.get(id)
-          return matches('#' + id + ' ' + (p?.title ?? '') + ' ' + (p?.branch ?? ''), q)
-        }),
-    )
-  })
+  const [selected, inspect] = useState<Milestone>()
+  const [people, showPeople] = useState(true)
+  const [which, filter] = useState('all')
+  const [zoom, setZoom] = useState(0)
+  const [position, setPosition] = useState([0, 0])
+  const anchor = useRef<number | undefined>(undefined)
+  function zoomTo(value: number) {
+    if (value === zoom) return
+    anchor.current = position[1] === visible.length - 1 ? undefined : position[0]
+    setZoom(value)
+  }
+  const visible = useMemo(
+    () =>
+      timeline.filter(({ stage, prod }) => {
+        if ((which === 'staging' && prod) || (which === 'production' && !prod)) return false
+        const fields = [stage, prod]
+          .flatMap((r) =>
+            r
+              ? [
+                  r.name,
+                  r.stage,
+                  r.sourceBranch,
+                  r.targetBranch,
+                  r.author,
+                  r.mergedBy,
+                  r.number && '#' + r.number,
+                  ...r.checks.map((c) => c.name),
+                ]
+              : [],
+          )
+          .join(' ')
+        return [query, term].every(
+          (q) => matches(fields, q) || (stage ?? prod)!.prs.some((n) => matches(pullText(n), q)),
+        )
+      }),
+    [query, term, which],
+  )
+
+  function move(index: number) {
+    const el = scroll.current
+    const col = el?.querySelectorAll<HTMLElement>('.pc-rel-col')[index]
+    if (!el || !col) return
+    el.scrollLeft = col.offsetLeft - el.querySelector<HTMLElement>('.pc-rel-names')!.offsetWidth
+  }
   useLayoutEffect(() => {
-    if (scroll.current) scroll.current.scrollLeft = scroll.current.scrollWidth
-  }, [query, term])
+    const el = scroll.current
+    if (!el) return
+    function update() {
+      if (!el) return
+      const label = el.querySelector<HTMLElement>('.pc-rel-names')!.offsetWidth
+      const w = el.querySelector<HTMLElement>('.pc-rel-col')!.getBoundingClientRect().width
+      if (!w) return
+      const first = Math.min(visible.length - 1, Math.max(0, Math.round(el.scrollLeft / w)))
+      const last = Math.min(
+        visible.length - 1,
+        Math.round((el.scrollLeft + el.clientWidth - label) / w) - 1,
+      )
+      setPosition([first, Math.max(first, last)])
+    }
+    if (anchor.current != null) move(anchor.current)
+    else el.scrollLeft = el.scrollWidth
+    anchor.current = undefined
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    el.addEventListener('scroll', update)
+    update()
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('scroll', update)
+    }
+  }, [visible, zoom])
+  const [first, last] = position
+  const stageName = railBranch(staged)
+  const prodName = railBranch(shipped)
+  const completed = visible.filter((r) => r.prod).length
   return (
     <div className="pc-map-grid">
       <div className="pc-map-summary">
         {data.demo && <Badge tone="purple">Sample history</Badge>}
         <span>{count(visible.length, 'release')}</span>
-        <span>{visible.filter((v) => v.prod).length} in production</span>
-        <span>{visible.filter((v) => !v.prod).length} staging only</span>
-        <span>Environments from imported releases · Target branches unavailable</span>
+        <span>{completed} in production</span>
+        <span>{visible.length - completed} staging only</span>
+        {shipped.some((r) => r.mergedBy) && (
+          <button
+            className="pc-rel-toggle"
+            aria-pressed={people}
+            onClick={() => showPeople(!people)}
+          >
+            <Layers size={14} /> Merged by
+          </button>
+        )}
+        <label className="pc-map-select">
+          <select
+            aria-label="Release environment"
+            value={which}
+            onChange={(e) => filter(e.target.value)}
+          >
+            <option value="all">All releases</option>
+            <option value="production">Production</option>
+            <option value="staging">Staging only</option>
+          </select>
+          <ChevronDown size={14} />
+        </label>
       </div>
       {!visible.length ? (
-        <EmptyState bare tall title="No matching releases" text="Try another PR or release name." />
+        <EmptyState
+          bare
+          tall
+          title="No matching releases"
+          text="Try another PR, release or environment."
+        />
       ) : (
         <div className="pc-map-canvas pc-map-history pc-rel" ref={scroll}>
           <div className="pc-rel-track">
             <div className="pc-rel-names">
               <span>
                 <GitBranch size={14} />
-                Staging
+                <b title={stageName}>
+                  {stageName || 'Staging'}
+                  {stageName && <small>Staging</small>}
+                </b>
               </span>
               <span>
                 <GitBranch size={14} />
-                Production
+                <b title={prodName}>
+                  {prodName || 'Production'}
+                  {prodName && <small>Production</small>}
+                </b>
               </span>
             </div>
-            {visible.map(({ stage, prod }, i) => {
+            {visible.map((item, i) => {
+              const { stage, prod } = item
               const release = (stage ?? prod)!
               const names = new Set<string>()
-              for (const id of release.prs)
-                for (const cid of byNumber.get(id)?.commits ?? []) {
-                  const author = byId.get(cid)?.author
-                  if (author) names.add(author)
-                }
-              const paired = !!stage && !!prod
+              for (const id of release.prs) {
+                const author = byNumber.get(id)?.author
+                if (author) names.add(author)
+              }
+              const actor = people && prod?.mergedBy
+              const status = prod ? 'In production' : 'Staging only'
+              const cardTitle = 'Release ' + release.name
+              const failed = release.checks.find((c) => c.status === 'failed')
+              const preview =
+                release.prs.find((n) => matches(pullText(n), term || query)) ?? release.prs[0]
               return (
-                <section key={i} className="pc-rel-col">
+                <section
+                  key={i}
+                  className="pc-rel-col"
+                  style={{
+                    flexBasis:
+                      zoom < 0 ? 220 : zoom > 0 ? (zoom === 1 ? '40cqw' : '58cqw') : undefined,
+                  }}
+                >
                   <time>{date(prod?.time ?? stage?.time ?? null)}</time>
-                  <div className="pc-rel-top">
-                    <div className="pc-map-line">
+                  <button
+                    className="pc-rel-top"
+                    onClick={() => inspect(item)}
+                    aria-label={'Inspect ' + count(release.prs.length, 'PR') + ' in ' + cardTitle}
+                  >
+                    <span className="pc-map-line">
                       <GitPullRequest size={14} />
                       <strong>{count(release.prs.length, 'PR')}</strong>
-                      <span
-                        className="pc-map-authors"
-                        title={'Commit authors · ' + [...names].join(', ')}
-                      >
+                      <span className="pc-map-authors" title={[...names].join(', ')}>
                         {[...names].slice(0, 4).map((name) => (
                           <Portrait key={name} name={name} size={22} demo={data.demo} />
                         ))}
                       </span>
-                    </div>
-                    <div className="pc-rel-pulls">
-                      {release.prs.map((id) => {
-                        const p = byNumber.get(id)
-                        return (
-                          <button key={id} disabled={!p} onClick={() => onPull(id)}>
-                            <span>#{id}</span>
-                            <span className="pc-map-cut">{p?.title ?? 'Details unavailable'}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                    <div className="pc-map-checks">
-                      {release.checks.map((c, j) => (
-                        <span key={j} data-status={c.status}>
-                          {c.name} · {c.status}
+                      <ChevronRight size={14} />
+                    </span>
+                    {preview && (
+                      <span className="pc-rel-preview pc-map-cut">
+                        <small>#{preview}</small>{' '}
+                        {byNumber.get(preview)?.title ?? 'Details unavailable'}
+                      </span>
+                    )}
+                    <span className="pc-rel-more">
+                      {failed && (
+                        <span className="pc-map-cut" title={failed.name}>
+                          <CircleX size={12} /> {failed.name}
                         </span>
+                      )}
+                      <span>
+                        View details <ChevronRight size={13} />
+                      </span>
+                    </span>
+                  </button>
+                  {stage && (
+                    <div className="pc-rel-ticks" aria-hidden="true">
+                      {stage.prs.slice(0, 9).map((id) => (
+                        <i key={id} />
                       ))}
-                      {!release.checks.length && 'No checks recorded'}
                     </div>
-                  </div>
-                  <div className="pc-rel-bridge">
+                  )}
+                  <div
+                    className="pc-rel-bridge"
+                    data-state={!prod ? 'pending' : !stage ? 'single' : 'both'}
+                  >
                     {stage && (
                       <svg aria-hidden="true" viewBox="0 0 220 200" preserveAspectRatio="none">
                         <path
                           d="M161 0 C161 46 110 45 110 100 S110 200 150 200"
                           fill="none"
-                          stroke={paired ? '#259cc9' : 'var(--muted)'}
+                          stroke={prod ? '#259cc9' : 'var(--muted)'}
                           strokeWidth="2"
-                          strokeDasharray={paired ? undefined : '5 5'}
+                          strokeDasharray={prod ? undefined : '5 5'}
                           vectorEffect="non-scaling-stroke"
                         />
                       </svg>
                     )}
-                    <span>
-                      {paired ? 'Both environments' : prod ? 'Production only' : 'Staging only'}
-                    </span>
+                    <button onClick={() => inspect(item)} aria-label={'Details for ' + cardTitle}>
+                      {actor ? (
+                        <>
+                          <Portrait name={actor} demo={data.demo} size={26} />
+                          <span>
+                            Merged by
+                            <b className="pc-map-cut" title={actor}>
+                              {actor}
+                            </b>
+                          </span>
+                        </>
+                      ) : prod ? (
+                        stage ? (
+                          'In production'
+                        ) : (
+                          'Production only'
+                        )
+                      ) : (
+                        'Staging only'
+                      )}
+                    </button>
                   </div>
-                  <div className="pc-rel-bottom" data-shipped={!!prod}>
+                  <button
+                    className="pc-rel-bottom"
+                    data-shipped={!!prod}
+                    onClick={() => inspect(item)}
+                    aria-label={cardTitle + ' · ' + status}
+                  >
                     <span>
-                      {prod ? <Check size={14} /> : <CircleDashed size={14} />}
-                      {prod ? 'In production' : 'No matching release'}
+                      {prod ? <Check size={14} /> : <CircleDashed size={14} />} {status}{' '}
+                      {(prod ?? stage)?.number && ' · #' + (prod ?? stage)?.number}
                     </span>
                     <strong className="pc-map-cut" title={release.name}>
-                      Release {release.name}
+                      {cardTitle}
                     </strong>
-                  </div>
+                  </button>
                 </section>
               )
             })}
@@ -245,11 +484,59 @@ function ReleaseHistory({ filters, onPull }: { filters: string[]; onPull: Action
         </div>
       )}
       {!!visible.length && (
-        <div className="pc-map-nav">
-          <button onClick={() => scroll.current?.scrollTo({ left: 0 })}>
-            <ChevronsLeft size={15} />
-            First
-          </button>
+        <>
+          <div className="pc-map-nav pc-rel-nav">
+            <button aria-label="Earliest releases" onClick={() => move(0)} disabled={first === 0}>
+              <ChevronsLeft size={15} />
+              First
+            </button>
+            <IconButton
+              size="sm"
+              label="Earlier releases"
+              icon={<ChevronLeft />}
+              disabled={!first}
+              onClick={() => move(first - 1)}
+            />
+            <IconButton
+              size="sm"
+              label="Zoom out"
+              icon={<Minus />}
+              disabled={zoom === -1}
+              onClick={() => zoomTo(zoom - 1)}
+            />
+            <span>
+              {first + 1}
+              {last > first && '–' + (last + 1)} / {visible.length}
+            </span>
+            <IconButton
+              size="sm"
+              label="Zoom in"
+              icon={<Plus />}
+              disabled={zoom === 2}
+              onClick={() => zoomTo(zoom + 1)}
+            />
+            <IconButton
+              size="sm"
+              label="Reset release zoom"
+              icon={<Maximize />}
+              onClick={() => zoomTo(0)}
+            />
+            <IconButton
+              size="sm"
+              label="Later releases"
+              icon={<ChevronRight />}
+              disabled={last === visible.length - 1}
+              onClick={() => move(first + 1)}
+            />
+            <button
+              aria-label="Latest releases"
+              onClick={() => move(visible.length - 1)}
+              disabled={last === visible.length - 1}
+            >
+              Latest
+              <ChevronsRight size={15} />
+            </button>
+          </div>
           <div className="pc-rel-overview">
             {visible.map(({ stage, prod }, i) => {
               const item = (stage ?? prod)!
@@ -258,21 +545,17 @@ function ReleaseHistory({ filters, onPull }: { filters: string[]; onPull: Action
                   key={i}
                   title={item.name}
                   aria-label={'Show release ' + item.name}
-                  style={{ height: Math.min(30, 8 + item.prs.length * 4) }}
-                  onClick={() =>
-                    scroll.current
-                      ?.querySelectorAll('.pc-rel-col')
-                      [i]?.scrollIntoView({ inline: 'center', block: 'nearest' })
-                  }
+                  aria-current={(i >= first && i <= last) || undefined}
+                  style={{ height: Math.min(28, 7 + item.prs.length * 4) }}
+                  onClick={() => move(i)}
                 />
               )
             })}
           </div>
-          <button onClick={() => scroll.current?.scrollTo({ left: scroll.current.scrollWidth })}>
-            Latest
-            <ChevronsRight size={15} />
-          </button>
-        </div>
+        </>
+      )}
+      {selected && (
+        <ReleaseDetail item={selected} onPull={onPull} close={() => inspect(undefined)} />
       )}
     </div>
   )
@@ -329,12 +612,7 @@ function Comparison({ filters, onPull }: { filters: string[]; onPull: Action['on
         {stage && <ReleasePicker options={staged} value={stage} select={setStage} />}
         <div className="pc-map-groups">
           {rows.map((group) => {
-            const ids = group.ids.filter((id) => {
-              const p = byNumber.get(id)
-              return filters.every((q) =>
-                matches('#' + id + ' ' + (p?.title ?? '') + ' ' + (p?.branch ?? ''), q),
-              )
-            })
+            const ids = group.ids.filter((id) => filters.every((q) => matches(pullText(id), q)))
             return (
               <section className="pc-map-group" key={group.key} data-stage={group.key}>
                 <h2>
@@ -350,9 +628,9 @@ function Comparison({ filters, onPull }: { filters: string[]; onPull: Action['on
                         <span>PR details unavailable</span>
                       </div>
                     )
-                  const authors = [
-                    ...new Set(p.commits.flatMap((cid) => byId.get(cid)?.author ?? [])),
-                  ]
+                  const authors = p.author
+                    ? [p.author]
+                    : [...new Set(p.commits.flatMap((cid) => byId.get(cid)?.author ?? []))]
                   return (
                     <button className="pc-map-card" key={id} onClick={() => onPull(id)}>
                       <span className="pc-map-line">
@@ -360,7 +638,9 @@ function Comparison({ filters, onPull }: { filters: string[]; onPull: Action['on
                         <strong>#{id}</strong>
                         <span
                           className="pc-map-authors"
-                          title={'Commit authors · ' + authors.join(', ')}
+                          title={
+                            (p.author ? 'PR author · ' : 'Commit authors · ') + authors.join(', ')
+                          }
                         >
                           {authors.slice(0, 4).map((name) => (
                             <Portrait key={name} name={name} size={22} demo={data.demo} />
@@ -369,7 +649,10 @@ function Comparison({ filters, onPull }: { filters: string[]; onPull: Action['on
                         <ChevronRight size={14} />
                       </span>
                       <strong>{p.title}</strong>
-                      <span className="pc-map-branch">{p.branch}</span>
+                      <span className="pc-map-branch">
+                        {p.branch}
+                        {p.targetBranch && ' → ' + p.targetBranch}
+                      </span>
                     </button>
                   )
                 })}
@@ -410,12 +693,25 @@ function layout(commits: Entry[]) {
   return { points, byHash, height: 210 + slots.length * 45, width: 230 * points.length }
 }
 
-function History({ filters, onCommit }: { filters: string[]; onCommit: Action['onCommit'] }) {
+function History({
+  filters,
+  onCommit,
+  branch,
+}: {
+  filters: string[]
+  branch: string
+  onCommit: Action['onCommit']
+}) {
   const [query, term] = filters
-  const graph = useMemo(
-    () => layout(data.commits.filter((c) => search(c, query) && search(c, term))),
-    [query, term],
-  )
+  const graph = useMemo(() => {
+    const tip = data.branches.find((b) => b.name === branch)
+    const included = tip && reachable(tip.id)
+    return layout(
+      data.commits.filter(
+        (c) => (!included || included.has(c.id)) && search(c, query) && search(c, term),
+      ),
+    )
+  }, [query, term, branch])
   const { points, byHash, width, height } = graph
   const [center, setCenter] = useState(0)
   const viewport = useRef<HTMLDivElement>(null)
@@ -584,6 +880,9 @@ function History({ filters, onCommit }: { filters: string[]; onCommit: Action['o
 export function Roadmap({ query, onPull, onCommit }: Action & { query: string }) {
   const [mode, setMode] = useState<'releases' | 'commits'>(releases.length ? 'releases' : 'commits')
   const [term, setTerm] = useState('')
+  const [branch, setBranch] = useState('')
+  const [showOpen, setOpen] = useState(false)
+  const open = data.activity.pulls.filter((p) => p.state === 'open' || p.state === 'draft')
   const [compare, setCompare] = useState(false)
   const filters = [query, term]
   return (
@@ -613,6 +912,23 @@ export function Roadmap({ query, onPull, onCommit }: Action & { query: string })
             {compare ? 'History' : 'Compare'}
           </Button>
         )}
+        {mode === 'commits' && (
+          <label className="pc-map-select">
+            <select
+              aria-label="History branch"
+              value={branch}
+              onChange={(e) => setBranch(e.target.value)}
+            >
+              <option value="">All branches</option>
+              {data.branches.map((b) => (
+                <option key={b.name} value={b.name}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+        )}
         <TextField
           size="sm"
           type="search"
@@ -624,11 +940,29 @@ export function Roadmap({ query, onPull, onCommit }: Action & { query: string })
           onClear={() => setTerm('')}
           prefix={<Search size={15} />}
           aria-label="Search history"
-          placeholder={mode === 'commits' ? 'Search commits' : 'Search PRs'}
+          placeholder={mode === 'commits' ? 'Search commits' : 'Search history'}
         />
+        {!!open.length && (
+          <Button
+            className="pc-map-open"
+            size="sm"
+            variant="secondary"
+            icon={<GitPullRequest />}
+            onClick={() => setOpen(true)}
+          >
+            {open.length} open
+          </Button>
+        )}
       </header>
+      {showOpen && (
+        <MapPanel title="Open pull requests" close={() => setOpen(false)}>
+          {open.map((p) => (
+            <RelatedPull key={p.number} id={p.number} onPull={onPull} />
+          ))}
+        </MapPanel>
+      )}
       {mode === 'commits' ? (
-        <History {...{ filters, onCommit }} />
+        <History {...{ filters, onCommit, branch }} />
       ) : releases.length ? (
         compare ? (
           <Comparison {...{ filters, onPull }} />

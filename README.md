@@ -45,7 +45,16 @@ Each run takes a snapshot of up to 240 commits across 64 local branch tips. Run 
 | Release history and linked files | Roadmap and Dependencies |
 | Agent steps, queue times and daily summaries | Agents, Workload and Reports |
 
-Pull requests, checks, agent runs, releases and dependencies come from an optional [activity file](examples/activity.json). The [import guide](docs/guide.md) explains how to supply those details and what the charts count. Local doesn’t connect to GitHub or provide hosted sync or MCP.
+Pull requests, checks, agent runs, releases and dependencies come from an optional [activity file](examples/activity.json). The [import guide](docs/guide.md) explains how to supply those details and what the charts count. Everything runs in the browser from one snapshot. Live GitHub sync, cloud hosting, PullContext MCP and team management are exclusive to paid plans.
+
+## Take a look around
+
+1. In **Worktree**, switch to **Canvas**. Follow each pull request to its target branch, then open a commit to see the files it changed. Use **Branch settings** to compare two branches from the same checkout.
+2. In **Board**, filter by author or label. Save that view and open it again in **List**. Bookmark a pull request, add a private note and prepare a handoff in **Reviews**.
+3. In **Roadmap**, follow a release from staging to production. Choose **Compare** to see what changed. **Dependencies** lets you simulate a file failure without touching your project.
+4. Open **Analytics** for seven ways to explore activity. The 13 **Reports** include a daily brief, release gates and capacity estimates. **Workload** lets you inspect runs behind a busy hour.
+
+The sample uses fictional data. Bookmarks, notes, saved filters and appearance settings stay in the current tab and reset on reload. Drafts are local. PullContext Local cannot submit reviews, merge pull requests or manage a workspace for other people.
 
 Run `node cli.mjs --help` for options. Omit `--open` to print the file address only. Add `--out "/path/to/new.html"` to choose a destination. Existing files are never overwritten.
 

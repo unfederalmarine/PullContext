@@ -3,9 +3,12 @@ import { GitCommitHorizontal, GitPullRequest, ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Portrait } from '../Portrait'
+import { BookmarkButton } from '../views/ReviewTools'
+import { BranchLine, LinkedPRs } from '../views/PullBrief'
+import { reviews, status, statuses } from '../views/model'
+import { fileCounts } from '../views/pulls'
 import { changes, type Lane } from './model'
 
-// The activity format includes commit IDs, not a patch, requester or base branch.
 // Describe only the imported records and the matching local commits.
 export function Review({
   row,
@@ -24,6 +27,12 @@ export function Review({
   const { files, added, removed } = changes(row.commits)
   const max = files[0] ? Math.max(files[0].added + files[0].removed, 1) : 1
   const count = row.commits.length
+  const { text, merges } = fileCounts(row.commits)
+  function inspect(number: number) {
+    ref.current?.close()
+    close()
+    onPull(number)
+  }
   useLayoutEffect(() => {
     const el = ref.current!
     el.showModal()
@@ -61,32 +70,32 @@ export function Review({
     >
       <div className="wt-review">
         <div className="review-heading">
-          {tip ? (
-            <Portrait name={tip.author} demo={demo} size={30} />
+          {p.author ? (
+            <Portrait name={p.author} demo={demo} size={30} />
           ) : (
             <GitPullRequest size={21} />
           )}
           <div className="review-copy">
             <strong>{p.title}</strong>
             <span>
-              #{p.number} · {p.branch}
+              #{p.number} · {p.author ?? p.branch}
             </span>
           </div>
+          <BookmarkButton number={p.number} />
           <Button size="sm" variant="secondary" className="btn" onClick={close}>
             Close
           </Button>
         </div>
         <div className="review-details">
           <div className="row">
-            <Badge tone="info">{p.state}</Badge>
-            <span>
-              {p.review === 'changes'
-                ? 'Changes requested'
-                : p.review === 'waiting'
-                  ? 'Awaiting review'
-                  : 'Approved'}
-            </span>
+            <Badge
+              tone={p.state === 'merged' ? 'purple' : p.review === 'approved' ? 'success' : 'info'}
+            >
+              {statuses[status(p)]}
+            </Badge>
+            {p.state === 'open' && p.review === 'waiting' && <span>{reviews.waiting}</span>}
           </div>
+          <BranchLine pull={p} />
           <p className="description">
             {tip
               ? 'Latest linked commit by ' + tip.author + ' · ' + tip.subject
@@ -118,10 +127,8 @@ export function Review({
               )}
             </div>
           )}
-          {count < p.commits.length && (
-            <small className="muted">
-              File and line totals cover only the linked commits in this snapshot.
-            </small>
+          {(count < p.commits.length || !!merges) && (
+            <small className="muted">Totals cover available non-merge commits only.</small>
           )}
           <div className="stats">
             <span>Checks</span>
@@ -132,7 +139,7 @@ export function Review({
                 : '—'}
             </div>
             <span>Files</span>
-            <div>{count ? files.length : '—'}</div>
+            <div>{count > merges ? files.length : '—'}</div>
             <span>Commits</span>
             <div>
               <GitCommitHorizontal />
@@ -140,7 +147,7 @@ export function Review({
             </div>
             <span>Lines</span>
             <div>
-              {count ? (
+              {text ? (
                 <>
                   <span className="added">+{added}</span>
                   <span className="removed">−{removed}</span>
@@ -150,15 +157,19 @@ export function Review({
               )}
             </div>
           </div>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => {
-              ref.current?.close()
-              close()
-              onPull(p.number)
-            }}
-          >
+          {!!p.reviewers?.length && (
+            <div className="pb-byline">
+              Reviewers
+              {p.reviewers.map((name) => (
+                <span className="pb-name" key={name}>
+                  <Portrait name={name} demo={demo} size={19} />
+                  {name}
+                </span>
+              ))}
+            </div>
+          )}
+          <LinkedPRs pull={p} onPull={inspect} />
+          <Button size="sm" variant="primary" onClick={() => inspect(p.number)}>
             View pull request
           </Button>
         </div>

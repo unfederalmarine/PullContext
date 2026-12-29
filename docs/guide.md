@@ -19,6 +19,14 @@ Choose a view in the sidebar. Press **Cmd + K** on Mac or **Ctrl + K** on Window
 | `#agents` and `#workload` | Replay the order of recorded steps or compare run starts and waits by agent. |
 | `#patterns` | Pick a file to see which other paths changed in the same commits. |
 
+## Work with a snapshot
+
+Use **Branch settings** to label production and staging. Selecting the other role’s branch swaps the two. Recorded targets always come from the import. Under **History for**, pick a branch and choose **Compare with** to see commits reachable only from the first branch in this snapshot. This counts changes across commits, so it can include several edits to the same line.
+
+Open **Saved filters** in Board or List to name the current search and filters. Use the bookmark on a pull request to find it in either view. In Reviews, move work to Later, write notes, tag a review or prepare a handoff. You can copy out your own draft before closing the tab. Local never sends it. Bookmarks, filters, review notes, avatar choices and branch settings reset on reload. Some report drafts reset when you switch reports.
+
+For agent records, choose **Inspect run** to see recorded step durations and usage. **Pull requests** in Agents shows the review sequence, other branches with the same recorded target and shared files in linked commits. No step replay executes a command. The paintbrush in the sidebar changes the theme, accent, background, line style, density and local portraits.
+
 ## Read the numbers
 
 - Analytics counts distinct commits and paths. A path modified in three commits counts as one file and three file changes. The folder map uses the top-level directory. A slash represents the project root. Select a file under File hotspots for its commits.
@@ -38,16 +46,22 @@ Copy [the example](../examples/activity.json) to a private directory outside the
 node cli.mjs "/path/to/test-project" --activity "/path/to/activity.json" --open
 ```
 
-You can omit any array. Missing arrays default to empty. Use a UTF-8 JSON object up to 2 MiB. Use only the fields in the sample. Each object must match its section in the table. Supply times as Unix milliseconds or ISO timestamps with seconds and a time zone, such as `2026-12-28T09:00:00-04:00`. The report converts them to UTC. Each check or step has a `name` and a `status` of `passed`, `failed` or `pending`.
+You can omit any array. Missing arrays default to empty. Use a UTF-8 JSON object up to 2 MiB. Use only the fields described here. Each object must match its section in the table. Supply times as Unix milliseconds or ISO timestamps with seconds and a time zone, such as `2026-12-28T09:00:00-04:00`. The report converts them to UTC. Each check or step has a `name` and a `status` of `passed`, `failed` or `pending`.
 
 | Section | Fields and limits | How to read it |
 | --- | --- | --- |
-| `pulls` | Up to 500 unique positive pull request numbers. Include a title, branch, opening time, state (`open`, `draft`, `merged`, `closed`) and review (`waiting`, `approved`, `changes`). Each can have 240 unique full Git IDs and 64 checks. | Set `reviewedAt` to the first review time when available. The queue shows an open pull request as ready when approved with at least one check and all checks passing. Branch rules still apply in your repository. |
+| `pulls` | Up to 500 unique positive pull request numbers. Include a title, branch, opening time, state (`open`, `draft`, `merged`, `closed`) and review (`waiting`, `approved`, `changes`). Each can have 240 unique full Git IDs and 64 checks. | Set `reviewedAt` to the first review time when available. Ready means open and approved, with at least one check, all recorded checks passing and all listed prerequisites merged. Only an open pull request with a queue time appears under Queued. Branch rules still apply in your repository. |
 | `runs` | Up to 1,000 runs with an agent name, start time and up to 128 ordered steps. | Include `queuedAt` for wait times and `pr` for the related pull request. Workload counts starts by hour. |
 | `releases` | Up to 100 releases with a name, stage (`staging` or `production`), up to 500 unique pull request numbers and 64 checks. | Include `time` when known. Open Release gates in Reports to inspect the checks and linked pull requests. |
 | `dependencies` | Up to 2,000 pairs of repository-relative paths with forward slashes. The file in `from` imports the one in `to`. | Simulate a failure to trace other files that depend on the selected file. The map follows only the supplied links. |
 
-The optional values `reviewedAt`, `queuedAt`, `pr` and release `time` can be omitted or set to `null`. Use single-line labels up to 120 characters, titles up to 250, branches up to 255 and paths up to 512. Commit IDs and pull request numbers can refer to older activity outside the current snapshot. If the file fails validation, no report is written.
+### Optional metadata
+
+- A pull request can include `author`, `targetBranch`, `updatedAt`, `queuedAt`, `reviewers`, `labels` and `dependsOn`. The three lists accept up to 64 unique entries each. Reviewers and labels are names. Dependencies are positive PR numbers excluding the PR itself. Only merged records can include `mergedAt` and `mergedBy`.
+- A release can include its PR `number`, `sourceBranch`, `targetBranch`, `author` and `mergedBy`. The roadmap uses the supplied merger, without inferring who merged from who wrote the code.
+- A run can include `tool`, `finishedAt`, `tokens` (up to 10 billion) and `costUsd` (up to 10 million). Its steps can include `durationMs` (up to 31 days). Use nonnegative values and whole numbers for counts and durations. Leave unknown values out. Zero represents a recorded zero.
+
+The optional values `reviewedAt`, run `queuedAt`, `pr` and release `time` can be omitted or set to `null`. Use single-line labels up to 120 characters, titles up to 250, branches up to 255 and paths up to 512. Commit IDs and pull request numbers can refer to older activity outside the current snapshot. If the file fails validation, no report is written.
 
 ## Privacy
 

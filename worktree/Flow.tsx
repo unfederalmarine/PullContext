@@ -1,26 +1,48 @@
 // PullContext's timeline, with immutable Git and activity-file data.
-import { useState, type CSSProperties } from 'react'
+import { useContext, useState, type CSSProperties } from 'react'
 import { GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Portrait } from '../Portrait'
 import type { Page } from './Worktree'
 import { Review } from './Review'
 import { stamp, type Lane } from './model'
+import { useBranches } from '../workspace/branches'
+import { Display } from '../workspace/display'
 import './flow.css'
 
-export function Flow({ data, rows, scope, feed, count, width, pager, onPull, onCommit }: Page) {
+export function Flow({
+  data,
+  settings,
+  rows,
+  scope,
+  feed,
+  count,
+  width,
+  pager,
+  onPull,
+  onCommit,
+}: Page) {
   const [selected, select] = useState<Lane>()
   const [hover, highlight] = useState('')
   const small = width <= 570
   const main = small ? 23 : 96
   const end = small ? Math.min(126, Math.round(width * 0.29) - 3) : 221
-  const gap = 63,
-    step = 46
+  const { compact } = useContext(Display)
+  const gap = compact ? 57 : 63,
+    step = compact ? 40 : 46
   const nowY = rows.length ? rows.length * gap + 24 : 28
   const yFor = (index: number) => index * gap + gap / 2
   const position = (index: number) => nowY + 34 + index * step
   const height = position(feed.length) + 30
   const lane = (i: number) => main + ((end - main) * (i + 1)) / 4
+  const roles = useBranches()
+  const common = rows[0]?.pull?.targetBranch
+  const base =
+    common && rows.every((r) => r.pull?.targetBranch === common)
+      ? common
+      : rows.some((r) => r.pull?.targetBranch)
+        ? 'Targets'
+        : (data.branches.find((b) => b.current)?.name ?? roles.production ?? 'Git')
   const showPulls = scope !== 'branches'
   const title = showPulls ? (width < 460 ? 'PRs' : 'Pull requests') : 'Branches'
   const ids = rows.map((row) => new Set(row.commits.map((c) => c.id)))
@@ -40,10 +62,15 @@ export function Flow({ data, rows, scope, feed, count, width, pager, onPull, onC
       }
     >
       <div className="flow-head">
-        <span className="base-tag" title="Local Git history">
+        <button
+          className="base-tag"
+          onClick={settings}
+          title={base}
+          aria-label="Configure branches"
+        >
           <GitBranch size={13} />
-          Git
-        </span>
+          <span className="ellipsis">{base || 'Git'}</span>
+        </button>
         <div className="flow-title">
           <span className="flow-scope">{count ? title : 'Commits'}</span>
           <Badge tone="info" className="flow-count" count={count || feed.length} max={9999} />
@@ -60,7 +87,11 @@ export function Flow({ data, rows, scope, feed, count, width, pager, onPull, onC
               strokeDasharray="4.5 6"
               opacity=".56"
             />
-            <path d={'M' + main + ' ' + nowY + 'V' + height} stroke="var(--ink)" strokeWidth="1.8" />
+            <path
+              d={'M' + main + ' ' + nowY + 'V' + height}
+              stroke="var(--ink)"
+              strokeWidth="1.8"
+            />
             <path
               className="spark"
               d={'M' + main + ' ' + nowY + 'V' + height}
@@ -104,7 +135,13 @@ export function Flow({ data, rows, scope, feed, count, width, pager, onPull, onC
                         opacity={hot ? 1 : 0.56}
                       />
                       {events.map((top) => (
-                        <circle key={top} cx={x} cy={top} r={small ? 2.8 : 4} fill="var(--surface)" />
+                        <circle
+                          key={top}
+                          cx={x}
+                          cy={top}
+                          r={small ? 2.8 : 4}
+                          fill="var(--surface)"
+                        />
                       ))}
                     </>
                   )}
@@ -138,8 +175,8 @@ export function Flow({ data, rows, scope, feed, count, width, pager, onPull, onC
                   onBlur={() => highlight('')}
                   onClick={() => (p ? select(row) : onCommit(tip.id))}
                 >
-                  {tip ? (
-                    <Portrait name={tip.author} demo={data.demo} size={30} />
+                  {p?.author || tip ? (
+                    <Portrait name={p?.author ?? tip.author} demo={data.demo} size={30} />
                   ) : (
                     <GitPullRequest size={21} />
                   )}
@@ -151,7 +188,12 @@ export function Flow({ data, rows, scope, feed, count, width, pager, onPull, onC
                           p.number +
                           ' · ' +
                           p.branch +
-                          (tip ? ' · Latest commit by ' + tip.author : '')
+                          (p.targetBranch ? ' → ' + p.targetBranch : '') +
+                          (p.author
+                            ? ' · ' + p.author
+                            : tip
+                              ? ' · Latest commit by ' + tip.author
+                              : '')
                         : (row.head ? 'HEAD · ' : '') + tip.author + ' · ' + tip.subject}
                     </span>
                   </span>

@@ -1,0 +1,130 @@
+.pcx .pcx-analysis-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.pcx .pcx-trail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.pcx .pcx-trail progress {
+  max-width: 50px;
+}
+.pcx .pcx-lane {
+  min-width: 0;
+  background: var(--pcx-low);
+  border-radius: 10px;
+  padding: 12px;
+}
+.pcx .pcx-lane > .pcx-line {
+  margin-top: 6px;
+}
+.pcx .pcx-view-switch {
+  justify-content: space-between;
+}
+.pcx .pcx-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px;
+  align-items: end;
+}
+.pcx .pcx-filter label {
+  display: grid;
+  gap: 5px;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+}
+.pcx .pcx-filter :is(input, select),
+.pcx .pcx-summary {
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 9px;
+  min-width: 0;
+  max-width: 100%;
+  width: min(100%, 208px);
+}
+.pcx .pcx-filter > small {
+  flex-basis: 100%;
+}
+.pcx .pcx-summary {
+  width: 100%;
+  line-height: 1.7;
+  margin-top: 10px;
+  resize: vertical;
+}
+.pcx .pcx-analysis-body > .pcx-duo > *,
+.pcx .pcx-analysis-body > * {
+  min-width: 0;
+}
+.pcx .pcx-view-switch .pcx-tabs {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.pcx .pcx-view-switch .pcx-mobile {
+  display: none;
+}
+.pcx .pcx-trail .pcx-row {
+  font-size: 13px;
+}
+.pcx .pcx-report .pcx-row small,
+.pcx .pcx-analysis-body .pcx-row small {
+  overflow-wrap: anywhere;
+}
+@container pcx (max-width:860px) {
+  .pcx .pcx-view-switch .pcx-tabs {
+    display: none;
+  }
+  .pcx .pcx-view-switch .pcx-mobile {
+    display: block;
+  }
+  .pcx .pcx-trail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container pcx (max-width:590px) {
+  .pcx .pcx-range {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  .pcx .pcx-analysis-body {
+    gap: 10px;
+  }
+  .pcx .pcx-analysis-body .pcx-stats {
+    gap: 8px;
+  }
+  .pcx .pcx-analysis-body .pcx-metric {
+    padding: 12px 10px;
+  }
+}
+.pcx .pcx-evidence-target > .pcx-line {
+  margin-bottom: 10px;
+}
+.pcx .pcx-evidence-target:focus {
+  outline: 0;
+}
+.pcx .pcx-map .pcx-tile {
+  min-height: 49px;
+}
+.pcx .pcx-map .pcx-pair > div {
+  min-height: min-content;
+}
+@container pcx (max-width:590px) {
+  .pcx .pcx-map > .pcx-line > .pcx-grow {
+    flex-basis: calc(100% - 30px);
+  }
+  .pcx .pcx-map > .pcx-line > small {
+    flex: 1 0 105px;
+  }
+  .pcx .pcx-map > .pcx-line {
+    row-gap: 4px;
+  }
+}

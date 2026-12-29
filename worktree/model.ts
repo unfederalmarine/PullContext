@@ -14,8 +14,16 @@ export type Lane = {
 export type Scope = 'active' | 'pulls' | 'branches'
 const tones = ['#2872d2', '#09826d', '#a933b6', '#d0662b', '#644ac4', '#007d99']
 const color = (i: number) => tones[i % tones.length]
-const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
-const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
+const shortDate = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+})
+const clock = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'UTC',
+})
 const day = (t: number) => Math.floor(t / 86400000)
 export const stamp = (time: number, created: number) =>
   day(time) === day(created) ? clock.format(time) : shortDate.format(time)
@@ -94,7 +102,20 @@ export function filterWorktree(data: Snapshot, lanes: Lane[], query: string) {
   )
   const selection = new Set(matches)
   const found = lanes.filter((l) => {
-    if (contains(l.branch) || contains(l.title) || (l.pull && contains('#' + l.pull.number))) {
+    if (
+      contains(l.branch) ||
+      contains(l.title) ||
+      (l.pull &&
+        [
+          '#' + l.pull.number,
+          l.pull.author,
+          l.pull.targetBranch,
+          l.pull.mergedBy,
+          ...(l.pull.reviewers ?? []),
+          ...(l.pull.labels ?? []),
+          ...l.pull.checks.map((c) => c.name),
+        ].some((value) => value && contains(value)))
+    ) {
       l.commits.forEach((c) => selection.add(c))
       return true
     }

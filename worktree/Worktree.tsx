@@ -11,13 +11,14 @@ type Layout = 'timeline' | 'canvas'
 export type Props = {
   data: Snapshot
   query: string
+  settings: () => void
   view: Layout
   onView: (value: Layout) => void
   onCommit: (id: string) => void
   onPull: (number: number) => void
 }
 
-export type Page = Pick<Props, 'data' | 'onCommit' | 'onPull'> & {
+export type Page = Pick<Props, 'settings' | 'data' | 'onCommit' | 'onPull'> & {
   rows: Lane[]
   feed: Snapshot['commits']
   width: number
@@ -26,9 +27,13 @@ export type Page = Pick<Props, 'data' | 'onCommit' | 'onPull'> & {
   pager: React.ReactNode
 }
 
-export function Worktree({ data, query, view, onView, onCommit, onPull }: Props) {
+export function Worktree({ data, settings, query, view, onView, onCommit, onPull }: Props) {
   const indexed = useMemo(() => indexSnapshot(data), [data])
-  const start: Scope = indexed.active.length ? 'active' : indexed.pulls.length ? 'pulls' : 'branches'
+  const start: Scope = indexed.active.length
+    ? 'active'
+    : indexed.pulls.length
+      ? 'pulls'
+      : 'branches'
   const [filter, setFilter] = useState<Scope>(start)
   const scope = indexed[filter].length ? filter : start
   const [width, resize] = useState(0)
@@ -73,7 +78,18 @@ export function Worktree({ data, query, view, onView, onCommit, onPull }: Props)
       />
     </div>
   )
-  const props = { data, rows, scope, width, feed, count: lanes.length, pager, onPull, onCommit }
+  const props = {
+    data,
+    settings,
+    rows,
+    scope,
+    width,
+    feed,
+    count: lanes.length,
+    pager,
+    onPull,
+    onCommit,
+  }
   const id = scope + ':' + current + ':' + query
   return (
     <section className="sheet flow-sheet worktree" ref={el} aria-label="Worktree">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { InspectRun, PullEvidence, RunFacts } from './RunEvidence'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -64,6 +65,7 @@ export function RunSetup() {
 }
 
 function RunCanvas({ run, data, onPull }: Pick<ViewProps, 'data' | 'onPull'> & { run: Run }) {
+  const [inspecting, inspect] = useState(false)
   const [step, setStep] = useState(run.steps.length)
   const pr = data.activity?.pulls.find((p) => p.number === run.pr)
   const replaying = step < run.steps.length
@@ -75,7 +77,11 @@ function RunCanvas({ run, data, onPull }: Pick<ViewProps, 'data' | 'onPull'> & {
   }, [step, replaying])
   return (
     <div className="pcx-path">
+      {inspecting && <InspectRun run={run} close={() => inspect(false)} />}
       <div className="pcx-replay">
+        <Button size="sm" variant="secondary" onClick={() => inspect(true)}>
+          Inspect run
+        </Button>
         {run.steps.length > 0 && (
           <Button
             size="sm"
@@ -95,6 +101,7 @@ function RunCanvas({ run, data, onPull }: Pick<ViewProps, 'data' | 'onPull'> & {
             <Status value={status(run.steps)} />
           </div>
           <small>{stamp(run.startedAt)}</small>
+          <RunFacts run={run} />
           {!!run.steps.length && (
             <small>Replay shows recorded step order. Playback speed is illustrative.</small>
           )}
@@ -131,13 +138,15 @@ function RunCanvas({ run, data, onPull }: Pick<ViewProps, 'data' | 'onPull'> & {
               <Status value={s.status} />
             </div>
             <strong>{s.name}</strong>
+            {s.durationMs !== undefined && <small>{duration(s.durationMs)}</small>}
           </div>
         ))}
       </div>
     </div>
   )
 }
-export function Agents({ data, query, onPull }: ViewProps) {
+export function Agents({ data, query, onPull, onCommit }: ViewProps) {
+  const [showPulls, show] = useState(false)
   const [filter, setFilter] = useState('all')
   const [selected, select] = useState<Run>()
   const [view, setView] = useState<'canvas' | 'steps'>('canvas')
@@ -146,10 +155,17 @@ export function Agents({ data, query, onPull }: ViewProps) {
   )
   const active = selected && runs.includes(selected) ? selected : runs[0]
   const recorded = data.activity?.runs ?? []
+  if (showPulls)
+    return <PullEvidence {...{ data, query, onPull, onCommit }} back={() => show(false)} />
   const names = [...new Set(recorded.map((r) => r.agent))].sort()
   return (
     <>
       <PageTitle title="Agents" sample={data.demo}>
+        {!!data.activity?.pulls.length && (
+          <Button variant="secondary" size="sm" onClick={() => show(true)}>
+            Pull requests
+          </Button>
+        )}
         <Pick
           label="Step results"
           choices={['All runs', 'Passed', 'Pending', 'Failed', 'Unknown'].map((s, i) => [
@@ -187,6 +203,7 @@ export function Agents({ data, query, onPull }: ViewProps) {
                   <h2 className="pcx-grow">{active.agent}</h2>
                   <Status value={status(active.steps)} />
                 </div>
+                <RunFacts run={active} />
                 <small>
                   {stamp(active.startedAt)} · {count(active.steps.length, 'step')}
                 </small>
@@ -198,6 +215,7 @@ export function Agents({ data, query, onPull }: ViewProps) {
                       <div key={i} className="pcx-row">
                         <small>{i + 1}</small>
                         <span className="pcx-grow">{s.name}</span>
+                        {s.durationMs !== undefined && <small>{duration(s.durationMs)}</small>}
                         <Status value={s.status} />
                       </div>
                     )}
@@ -248,6 +266,8 @@ export function Agents({ data, query, onPull }: ViewProps) {
 
 export function Workload({ data, query }: ViewProps) {
   const all = matchingRuns(data, query)
+  const [inspected, setInspected] = useState<Run>()
+  const [hourFilter, setHour] = useState('')
   const [period, pickDay] = useState('')
   const [inspect, focus] = useState('')
   const dates = [...new Set(all.map((r) => day(r.startedAt)))]
@@ -255,7 +275,11 @@ export function Workload({ data, query }: ViewProps) {
   const runs = all.filter((r) => !date || day(r.startedAt) === date)
   const { agents, peak, totals, longest, scale } = workload(runs)
   const selected = agents.find((a) => a.name === inspect)
-  const visible = runs.filter((r) => !selected || r.agent === selected.name)
+  const visible = runs.filter(
+    (r) =>
+      (!selected || r.agent === selected.name) &&
+      (!hourFilter || hour(new Date(r.startedAt).getUTCHours()) === hourFilter),
+  )
   const [shown, show] = useState(10)
   return (
     <>
@@ -371,7 +395,17 @@ export function Workload({ data, query }: ViewProps) {
                 </Button>
               )}
             </div>
-            <div className="pcx-label">
+            {inspected && <InspectRun run={inspected} close={() => setInspected(undefined)} />}
+            <div className="pcx-label run-time-filter">
+              <Pick
+                label="Start hour"
+                value={hourFilter}
+                onChange={setHour}
+                choices={[
+                  ['', 'All hours'],
+                  ...totals.map((_, i): [string, string] => [hour(i), hour(i) + ' UTC']),
+                ]}
+              />
               {selected?.name ?? 'Recent runs'}
               {selected && (
                 <Button size="sm" variant="ghost" onClick={() => focus('')}>
@@ -383,7 +417,7 @@ export function Workload({ data, query }: ViewProps) {
               <List
                 items={visible}
                 render={(r, i) => (
-                  <div className="pcx-row" key={i}>
+                  <button className="pcx-row" key={i} onClick={() => setInspected(r)}>
                     <span className="pcx-grow">
                       <strong>{r.agent}</strong>
                       <small>
@@ -393,7 +427,7 @@ export function Workload({ data, query }: ViewProps) {
                     </span>
                     <Badge>{wait(r) == null ? 'No queue time' : duration(wait(r)) + ' wait'}</Badge>
                     <Status value={status(r.steps)} />
-                  </div>
+                  </button>
                 )}
               />
             </div>

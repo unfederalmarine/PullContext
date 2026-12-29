@@ -1,32 +1,6 @@
-// Git supplies authors of commits. The activity format does not specify PR authors,
-// reviewers, target branches, the actual merge queue or branch protection rules.
-export type Commit = {
-  id: string
-  parents: string[]
-  subject: string
-  author: string
-  time: number
-  files: { path: string; added: number; removed: number; binary: boolean }[]
-}
-export type Pull = {
-  number: number
-  title: string
-  branch: string
-  commits: string[]
-  state: 'open' | 'draft' | 'closed' | 'merged'
-  review: 'approved' | 'changes' | 'waiting'
-  openedAt: number
-  reviewedAt: number | null
-  checks: { name: string; status: 'passed' | 'failed' | 'pending' }[]
-}
-export type Snapshot = {
-  name: string
-  demo: boolean
-  created: number
-  commits: Commit[]
-  activity?: { pulls?: Pull[] }
-}
-
+// Only imported metadata can establish PR authorship or reviewer roles.
+import type { Entry as Commit, Request as Pull, Snapshot } from '../workspace/data'
+export type { Commit, Pull, Snapshot }
 export const statuses = {
   draft: 'Draft',
   review: 'In review',
@@ -62,8 +36,6 @@ export function checks(p: Pull) {
 }
 
 export const open = (p: Pull) => p.state === 'open' || p.state === 'draft'
-export const ready = (p: Pull) =>
-  p.state === 'open' && p.review === 'approved' && checks(p) === 'passed'
 
 export function signal(p: Pull) {
   if (p.state !== 'open') return { rank: p.state === 'draft' ? 5 : 6, label: statuses[p.state] }
@@ -100,11 +72,24 @@ export function indexSnapshot(data: Snapshot) {
   const pulls = [...(data.activity?.pulls ?? [])].sort((a, b) => b.openedAt - a.openedAt)
   const commits = [...data.commits].sort((a, b) => b.time - a.time)
   const byId = new Map(commits.map((commit) => [commit.id, commit]))
-  const members = new Map<string, { name: string; commits: Commit[]; pulls: Pull[] }>()
+  const byNumber = new Map(pulls.map((p) => [p.number, p]))
+  type Member = {
+    name: string
+    commits: Commit[]
+    pulls: Pull[]
+    authored: Pull[]
+    reviewing: Pull[]
+    merged: Pull[]
+  }
+  const members = new Map<string, Member>()
+  function member(name: string) {
+    if (!members.has(name))
+      members.set(name, { name, commits: [], pulls: [], authored: [], reviewing: [], merged: [] })
+    return members.get(name)!
+  }
   for (const commit of commits) {
     const { author } = commit
-    if (!members.has(author)) members.set(author, { name: author, commits: [], pulls: [] })
-    members.get(author)!.commits.push(commit)
+    member(author).commits.push(commit)
   }
   const authors = new Map<number, string[]>()
   for (const pull of pulls) {
@@ -113,7 +98,11 @@ export function indexSnapshot(data: Snapshot) {
       const commit = byId.get(id)
       if (commit) linked.add(commit.author)
     }
-    for (const author of linked) members.get(author)!.pulls.push(pull)
+    if (pull.author) member(pull.author).authored.push(pull)
+    if (pull.mergedBy) member(pull.mergedBy).merged.push(pull)
+    for (const reviewer of new Set(pull.reviewers)) member(reviewer).reviewing.push(pull)
+    const participants = new Set([...linked, pull.author, pull.mergedBy, ...(pull.reviewers ?? [])])
+    for (const name of participants) if (name) member(name).pulls.push(pull)
     authors.set(pull.number, [...linked])
   }
   const people = [...members.values()].sort((a, b) => b.commits.length - a.commits.length)
@@ -122,6 +111,7 @@ export function indexSnapshot(data: Snapshot) {
     pulls,
     people,
     byId,
+    byNumber,
     authors,
     findPulls: (query: string) =>
       pulls.filter((p) =>
@@ -130,6 +120,11 @@ export function indexSnapshot(data: Snapshot) {
           '#' + p.number,
           p.title,
           p.branch,
+          p.targetBranch ?? '',
+          p.author ?? '',
+          p.mergedBy ?? '',
+          ...(p.reviewers ?? []),
+          ...(p.labels ?? []),
           statuses[status(p)],
           ...authors.get(p.number)!,
           ...p.checks.map((check) => check.name),
