@@ -2,7 +2,7 @@
 
 ## Report a problem privately
 
-Email [marketing@incubella.co](mailto:marketing@incubella.co?subject=PullContext%20Local%20security) with the subject **PullContext Local security**. Include the revision, system and tool versions, impact and a minimal example using invented data. Please keep security reports out of public issues. Do not attach a real repository, HTML report, credential, source file or personal information. Ask for a secure transfer method if needed.
+Use [GitHub private vulnerability reporting](https://github.com/unfederalmarine/PullContext/security/advisories/new) or email [marketing@incubella.co](mailto:marketing@incubella.co?subject=PullContext%20Local%20security) with the subject **PullContext Local security**. Include the revision, system and tool versions, impact and a minimal example using invented data. Please keep security reports out of public issues. Do not attach a real repository, HTML report, credential, source file or personal information. The full contents of a generated report can be read by anyone who receives the file.
 
 Security fixes go through `staging` before release on `main`. Only the [latest release](https://github.com/unfederalmarine/PullContext/releases/latest) is maintained. Replace an affected copy and regenerate reports. Each existing HTML file keeps its original viewer.
 
