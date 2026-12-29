@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.1 · License and reporting links
+
+- Correct the PolyForm Noncommercial 1.0.0 link in the distribution notice and newly generated reports. The license terms are unchanged.
+- Add a direct link to GitHub’s private security reporting form.
+
 ## 0.1.0 · First public release
 
 - Explore a prebuilt React workspace with the PullContext sidebar, Paper Sky illustrations and keyboard search. No install is needed to open a report.

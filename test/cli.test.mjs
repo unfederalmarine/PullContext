@@ -244,7 +244,11 @@ test('offline viewer carries the project and font notices and excludes network d
   const required = readFileSync(new URL('../NOTICE', import.meta.url), 'utf8').split('\n')[0]
   assert.match(required, /^Required Notice: Copyright /)
   assert.ok(html.includes(required))
-  assert.ok(html.includes('https://polyformproject.org/licenses/noncommercial/1.0.0/'))
+  const canonical = 'https://polyformproject.org/licenses/noncommercial/1.0.0'
+  const notice = readFileSync(new URL('../NOTICE', import.meta.url), 'utf8')
+  assert.ok(notice.split('\n').includes(canonical))
+  assert.ok(html.includes(canonical))
+  assert.ok(!html.includes(canonical + '/'))
   assert.ok(html.includes('SIL OPEN FONT LICENSE Version 1.1'))
   assert.doesNotMatch(html, /(?:src|href)\s*=\s*["'](?:https?:)?\/\//i)
   for (const name of readdirSync(new URL('../licenses/', import.meta.url))) {
