@@ -134,3 +134,25 @@ test('rejects multiline labels, including Unicode line and paragraph separators'
     assert.throws(() => activity({ runs: [{ ...run, agent: 'Agent' + separator + 'two' }] }), /single line/)
   }
 })
+
+test('optional review, promotion and run evidence stays bounded and unambiguous', () => {
+  const merged = { ...pull, state: 'merged', mergedAt: openedAt, mergedBy: 'Ada', author: 'Noor',
+    queuedAt: openedAt, updatedAt: openedAt, reviewers: ['Emil'], labels: ['fix'], targetBranch:'main', dependsOn:[2] }
+  const timed = { ...run, tokens:0, costUsd:0, finishedAt:run.startedAt, tool:'Build', steps:[{...check,durationMs:0}] }
+  const event = { ...release, sourceBranch:'fix/search',targetBranch:'staging',author:'Noor',number:11,mergedBy:'Ada' }
+  const parsed = activity({pulls:[merged],runs:[timed],releases:[event]})
+  assert.equal(parsed.pulls[0].mergedAt, Date.parse(openedAt))
+  assert.deepEqual(parsed.pulls[0].reviewers,['Emil'])
+  assert.equal(parsed.runs[0].costUsd,0)
+  assert.equal(parsed.runs[0].steps[0].durationMs,0)
+  assert.equal(parsed.releases[0].mergedBy,'Ada')
+  for(const patch of [{mergedAt:0},{queuedAt:Date.parse(openedAt)+1},{updatedAt:0},{state:'draft'},
+    {reviewers:['a','a']},{labels:Array(65).fill('a')},{dependsOn:[4]},{dependsOn:[1,1]},
+    {targetBranch:'x'.repeat(256)},{author:'multi\nline'},{mergedBy:42}])
+    assert.throws(()=>activity({pulls:[{...merged,...patch}]}),/Invalid activity/)
+  for(const patch of [{tool:'multi\nline'}, {tokens:1.1}, {tokens:1e11}, {costUsd:-1}, {finishedAt:0},
+    {costUsd:Infinity}, {steps:[{...check,durationMs:-1}]}, {steps:[{...check,log:'private'}]}])
+    assert.throws(()=>activity({runs:[{...timed,...patch}]}),/Invalid activity/)
+  assert.throws(()=>activity({releases:[{...event,number:0}]}),/Invalid activity/)
+  assert.throws(()=>activity({releases:[{...event,sourceBranch:' '}]}),/Invalid activity/)
+})

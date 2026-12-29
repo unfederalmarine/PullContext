@@ -2,7 +2,25 @@ import { useMemo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { ChartNoAxesCombined, Files, GitCommitHorizontal, LayoutDashboard, Users } from 'lucide-react'
+import {
+  ChartNoAxesCombined,
+  Files,
+  GitCommitHorizontal,
+  LayoutDashboard,
+  Users,
+} from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
+import { initialSelection, type Selection } from './evidence'
+import {
+  Brief,
+  Context,
+  Filters,
+  MergeFlow,
+  periodLabel,
+  PullOverview,
+  ReviewQueue,
+  useAnalysis,
+} from './AnalysisPanels'
 import { Portrait } from '../Portrait'
 import {
   DAY,
@@ -10,7 +28,6 @@ import {
   day,
   folder,
   folderTiles,
-  matchesCommit,
   series,
   summarize,
   type ViewProps,
@@ -82,7 +99,13 @@ function ActivityChart({
             onClick={() => select(b.from, b.to)}
           >
             {chart.map((key, k) => (
-              <svg key={key} width="8" viewBox="0 0 8 100" preserveAspectRatio="none" aria-hidden="true">
+              <svg
+                key={key}
+                width="8"
+                viewBox="0 0 8 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
                 <line
                   x1="4"
                   x2="4"
@@ -205,10 +228,16 @@ function FolderLabels({
         onChange={(e) => setName(e.target.value)}
       />
       <div className="pcx-line">
-        <Button size="sm" type="submit" disabled={!name.trim()}>Apply label</Button>
-        <Button size="sm" variant="secondary" type="button" onClick={() => close()}>Cancel</Button>
+        <Button size="sm" type="submit" disabled={!name.trim()}>
+          Apply label
+        </Button>
+        <Button size="sm" variant="secondary" type="button" onClick={() => close()}>
+          Cancel
+        </Button>
         {labels.has(source) && (
-          <Button size="sm" variant="ghost" type="button" onClick={() => save('')}>Reset</Button>
+          <Button size="sm" variant="ghost" type="button" onClick={() => save('')}>
+            Reset
+          </Button>
         )}
       </div>
     </form>
@@ -216,43 +245,81 @@ function FolderLabels({
 }
 
 type Focus = { title: string; test: (c: Commit) => boolean }
-export function Analytics({ data, query, onCommit }: ViewProps) {
-  const [range, setRange] = useState('all')
-  const [mode, change] = useState<'overview' | 'churn' | 'files' | 'authors'>('overview')
-  const [filter, focus] = useState<Focus>()
+const tabs = [
+  { value: 'overview', label: 'Overview' },
+  { value: 'context', label: 'Context' },
+  { value: 'churn', label: 'Code churn' },
+  { value: 'flow', label: 'Merge flow' },
+  { value: 'map', label: 'Feature map' },
+  { value: 'reviews', label: 'Reviews' },
+  { value: 'brief', label: 'Brief' },
+]
+export function Analytics(props: ViewProps) {
+  const { data, query, onCommit } = props
+  const [selection, choose] = useState(() =>
+    initialSelection(
+      data.created,
+      data.activity?.pulls.some((p) => p.openedAt >= data.created - 6 * DAY) ? '7' : 'all',
+    ),
+  )
+  const [expanded, toggle] = useState(false)
+  const [mode, change] = useState('overview')
+  const [sort, rank] = useState('lines')
+  const [choice, focus] = useState<Focus & { query: string }>()
+  const filter = choice?.query === query ? choice : undefined
   const [editing, setEditing] = useState(false)
   const [labels, setLabels] = useState(() => new Map<string, string>())
-  const commits = useMemo(
-    () =>
-      data.commits.filter(
-        (c) =>
-          (range === 'all' ||
-            (c.time >= data.created - DAY * Number(range) && c.time <= data.created)) &&
-          matchesCommit(query, c),
-      ),
-    [data, query, range],
-  )
-  const stats = useMemo(() => summarize(commits), [commits])
-  const { authors, files, areas, added, removed, touches, withPaths, skippedMerges, binaries } = stats
-  const churn = mode === 'churn'
+  const scope = useAnalysis(props, selection)
+  const { commits, pulls, dates, all } = scope
+  const panels = { ...props, ...scope }
+  const update = (fields: Partial<Selection>) => {
+    focus(undefined)
+    setEditing(false)
+    choose({ ...selection, ...fields })
+  }
+  const tab = (v: string) => {
+    focus(undefined)
+    setEditing(false)
+    change(v)
+  }
+  const pullView = mode === 'overview' && all.length > 0 && (pulls.length > 0 || !commits.length)
+  const sources = pullView ? scope.included : commits
+  const stats = useMemo(() => summarize(sources), [sources])
+  const { authors, files, areas, added, removed, touches, withPaths, skippedMerges, binaries } =
+    stats
+  const churn = mode === 'churn' && sort === 'lines'
   const tiles = folderTiles(areas, labels)
   const coverage = [
-    withPaths + ' of ' + count(commits.length, 'commit') + ' with file paths',
+    withPaths + ' of ' + count(sources.length, 'commit') + ' with file paths',
     count(touches, 'file change'),
     skippedMerges ? count(skippedMerges, 'merge diff') + ' omitted' : '',
     binaries ? count(binaries, 'binary change') + ' without line counts' : '',
     data.excluded ? count(data.excluded, 'branch tip') + ' outside the snapshot' : '',
-  ].filter(Boolean).join(' · ')
-  const drill = filter ? commits.filter(filter.test) : commits
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const drill = filter ? sources.filter(filter.test) : sources
   const show = (f: Focus) => {
-    focus(f)
+    focus({ ...f, query })
     requestAnimationFrame(() => document.getElementById('pcx-commits')?.focus())
   }
   const rankings = (
     <div className="pcx-panel pcx-ranking">
       <div className="pcx-line">
         <strong className="pcx-grow">{churn ? 'Lines changed' : 'File hotspots'}</strong>
-        <small>{churn ? 'Added / removed' : 'Commits'}</small>
+        {mode === 'churn' ? (
+          <Pick
+            label="Rank files by"
+            value={sort}
+            onChange={rank}
+            choices={[
+              ['lines', 'Lines changed'],
+              ['touches', 'Commits'],
+            ]}
+          />
+        ) : (
+          <small>Commits</small>
+        )}
       </div>
       <small className="pcx-file-coverage">{coverage}</small>
       <List
@@ -262,7 +329,9 @@ export function Analytics({ data, query, onCommit }: ViewProps) {
           <button
             key={f.path}
             className="pcx-row"
-            onClick={() => show({ title: f.path, test: (c) => c.files.some((x) => x.path === f.path) })}
+            onClick={() =>
+              show({ title: f.path, test: (c) => c.files.some((x) => x.path === f.path) })
+            }
           >
             <span className="pcx-grow">
               {f.path}
@@ -301,165 +370,259 @@ export function Analytics({ data, query, onCommit }: ViewProps) {
           >
             <Portrait name={name} size={24} demo={data.demo} />
             <span className="pcx-grow">{name}</span>
-            <progress max={commits.length} value={n} aria-label="Share of commits" />
+            <progress max={sources.length} value={n} aria-label="Share of commits" />
             {n}
           </button>
         )}
       />
     </div>
   )
+  const map = (
+    <div className="pcx-map">
+      <div className="pcx-line">
+        <LayoutDashboard size={15} />
+        <strong className="pcx-grow">
+          {pullView ? 'Feature distribution' : 'Changes by folder'}
+        </strong>
+        <small>{count(touches, 'file change')}</small>
+        {!!areas.length && !editing && (
+          <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+            Label area
+          </Button>
+        )}
+      </div>
+      {!!areas.length && editing && (
+        <FolderLabels
+          key={query}
+          areas={areas}
+          labels={labels}
+          close={(next) => {
+            if (next) {
+              setLabels(next)
+              focus(undefined)
+            }
+            setEditing(false)
+          }}
+        />
+      )}
+      <div className="pcx-panel">
+        <Treemap
+          tiles={tiles}
+          pick={(tile) => {
+            const included = new Set(tile.folders)
+            show({
+              title: tile.name,
+              test: (c) => c.files.some((f) => included.has(folder(f.path))),
+            })
+          }}
+        />
+      </div>
+    </div>
+  )
+  const metrics = (
+    <div className="pcx-stats">
+      <Metric
+        icon={<GitCommitHorizontal size={16} />}
+        title="Commits"
+        value={commits.length}
+        note={count(authors.length, 'author')}
+      />
+      <Metric
+        icon={<Files size={16} />}
+        title="Changed files"
+        value={files.length.toLocaleString()}
+        note={withPaths + ' of ' + count(commits.length, 'commit') + ' with paths'}
+      />
+      <Metric
+        icon={<ChartNoAxesCombined size={16} />}
+        title="Lines changed"
+        value={(added + removed).toLocaleString()}
+        note={'+' + added.toLocaleString() + '  −' + removed.toLocaleString()}
+      />
+      <Metric
+        icon={<Users size={16} />}
+        title="Contributors"
+        value={authors.length}
+        note="By display name"
+      />
+    </div>
+  )
+  const plot = (
+    <div className="pcx-panel pcx-plot">
+      <div className="pcx-line">
+        <strong className="pcx-grow">{mode === 'churn' ? 'Code churn' : 'Commit activity'}</strong>
+        <small className={mode === 'churn' ? 'pcx-churn-legend' : undefined}>
+          {mode === 'churn' ? (
+            <>
+              <i /> Added <i /> Removed
+            </>
+          ) : (
+            'UTC'
+          )}
+        </small>
+      </div>
+      <h3>{mode === 'churn' ? count(added + removed, 'line') : count(commits.length, 'commit')}</h3>
+      <ActivityChart
+        commits={commits}
+        churn={mode === 'churn'}
+        select={(from, to) =>
+          show({
+            title: day(from) + (from === to ? '' : ' – ' + day(to)),
+            test: (c) => c.time >= from && c.time < to + DAY,
+          })
+        }
+      />
+    </div>
+  )
+  const evidence = (
+    <section id="pcx-commits" className="pcx-panel pcx-ranking" tabIndex={-1}>
+      <div className="pcx-line">
+        <strong className="pcx-grow">{filter?.title ?? 'Commits'}</strong>
+        <small>{count(drill.length, 'commit')}</small>
+        {filter && (
+          <Button size="sm" variant="secondary" onClick={() => focus(undefined)}>
+            Clear filter
+          </Button>
+        )}
+      </div>
+      <CommitList items={drill} data={data} onCommit={onCommit} />
+    </section>
+  )
+  const active = selection.author || selection.state || selection.base
   return (
     <div className="pcx-scroll">
       <div className="pcx-dashboard">
         <div className="pcx-line pcx-heading">
           <h2>Analytics</h2>
           <Badge>
-            {data.demo ? 'Sample' : 'Local'} · {count(commits.length, 'commit')}
+            {data.demo ? 'Sample' : 'Local'} ·{' '}
+            {all.length ? count(all.length, 'loaded PR') : count(data.commits.length, 'commit')}
           </Badge>
           <div className="pcx-grow" />
-          <Pick
-            label="Commit dates"
-            choices={[
-              ['all', 'All dates'],
-              ['7', 'Last 7 days'],
-              ['30', 'Last 30 days'],
-              ['90', 'Last 90 days'],
-            ]}
-            value={range}
-            onChange={(v) => {
-              focus(undefined)
-              setEditing(false)
-              setRange(v)
-            }}
-          />
+          <div className="pcx-line pcx-range">
+            <Button
+              size="sm"
+              icon={<SlidersHorizontal size={14} />}
+              variant="secondary"
+              aria-expanded={expanded}
+              onClick={() => toggle(!expanded)}
+            >
+              Filters{active ? ' · On' : ''}
+            </Button>
+            <Pick
+              label="Commit dates"
+              choices={[
+                ['all', 'All dates'],
+                ['7', 'Last 7 days'],
+                ['30', 'Last 30 days'],
+                ['90', 'Last 90 days'],
+                ['custom', 'Custom dates'],
+              ]}
+              value={selection.period}
+              onChange={(period) => update({ period })}
+            />
+          </div>
         </div>
-        <div className="pcx-tabs">
-          <SegmentedControl
-            aria-label="Analytics view"
-            variant="underline"
-            value={mode}
-            onChange={(v) => {
-              focus(undefined)
-              setEditing(false)
-              change(v)
-            }}
-            options={[
-              { value: 'overview', label: 'Overview' },
-              { value: 'churn', label: 'Code churn' },
-              { value: 'files', label: 'Files' },
-              { value: 'authors', label: 'Contributors' },
-            ]}
-          />
-        </div>
-        {!commits.length ? (
-          <Missing query={query} />
-        ) : (
-          <>
-            <div className="pcx-stats">
-              <Metric
-                icon={<GitCommitHorizontal size={16} />}
-                title="Commits"
-                value={commits.length}
-                note={count(authors.length, 'author')}
+        {selection.period === 'custom' && (
+          <div className="pcx-line pcx-filter">
+            <label>
+              From
+              <input
+                type="date"
+                value={selection.start}
+                onChange={(e) => update({ start: e.target.value })}
               />
-              <Metric
-                icon={<Files size={16} />}
-                title="Changed files"
-                value={files.length.toLocaleString()}
-                note={withPaths + ' of ' + count(commits.length, 'commit') + ' with paths'}
+            </label>
+            <label>
+              Through
+              <input
+                type="date"
+                value={selection.end}
+                onChange={(e) => update({ end: e.target.value })}
               />
-              <Metric
-                icon={<ChartNoAxesCombined size={16} />}
-                title="Lines changed"
-                value={(added + removed).toLocaleString()}
-                note={'+' + added.toLocaleString() + '  −' + removed.toLocaleString()}
-              />
-              <Metric
-                icon={<Users size={16} />}
-                title="Contributors"
-                value={authors.length}
-                note="By display name"
-              />
-            </div>
-            {(mode === 'overview' || churn) && (
-              <div className="pcx-duo">
-                <div className="pcx-panel pcx-plot">
-                  <div className="pcx-line">
-                    <strong className="pcx-grow">{churn ? 'Code churn' : 'Commit activity'}</strong>
-                    <small className={churn ? 'pcx-churn-legend' : undefined}>
-                      {churn ? <><i /> Added <i /> Removed</> : 'UTC'}
-                    </small>
-                  </div>
-                  <h3>{churn ? count(added + removed, 'line') : count(commits.length, 'commit')}</h3>
-                  <ActivityChart
-                    commits={commits}
-                    churn={churn}
-                    select={(from, to) =>
-                      show({
-                        title: day(from) + (from === to ? '' : ' – ' + day(to)),
-                        test: (c) => c.time >= from && c.time < to + DAY,
-                      })
-                    }
-                  />
-                </div>
-                <div className="pcx-map">
-                  <div className="pcx-line">
-                    <LayoutDashboard size={15} />
-                    <strong className="pcx-grow">Changes by folder</strong>
-                    <small>{count(touches, 'change')}</small>
-                    {!!areas.length && !editing && (
-                      <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-                        Label area
-                      </Button>
-                    )}
-                  </div>
-                  {!!areas.length && editing && (
-                    <FolderLabels
-                      key={query}
-                      areas={areas}
-                      labels={labels}
-                      close={(next) => {
-                        if (next) {
-                          setLabels(next)
-                          focus(undefined)
-                        }
-                        setEditing(false)
-                      }}
-                    />
-                  )}
-                  <div className="pcx-panel">
-                    <Treemap
-                      tiles={tiles}
-                      pick={(tile) => {
-                        const included = new Set(tile.folders)
-                        show({
-                          title: tile.name,
-                          test: (c) => c.files.some((f) => included.has(folder(f.path))),
-                        })
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-            <div className={mode === 'overview' ? 'pcx-duo' : ''}>
-              {mode !== 'authors' && rankings}
-              {(mode === 'overview' || mode === 'authors') && people}
-            </div>
-            <section id="pcx-commits" className="pcx-panel pcx-ranking" tabIndex={-1}>
-              <div className="pcx-line">
-                <strong className="pcx-grow">{filter?.title ?? 'Commits'}</strong>
-                <small>{count(drill.length, 'commit')}</small>
-                {filter && (
-                  <Button size="sm" variant="secondary" onClick={() => focus(undefined)}>
-                    Clear filter
-                  </Button>
-                )}
-              </div>
-              <CommitList items={drill} data={data} onCommit={onCommit} />
-            </section>
-          </>
+            </label>
+            <small>UTC · Both dates included</small>
+          </div>
         )}
+        {expanded && <Filters data={data} all={all} selection={selection} set={update} />}
+        <div className="pcx-line pcx-view-switch">
+          <div className="pcx-tabs">
+            <SegmentedControl
+              aria-label="Analytics views"
+              variant="underline"
+              value={mode}
+              onChange={tab}
+              options={tabs}
+            />
+          </div>
+          <div className="pcx-mobile">
+            <Pick
+              label="Analytics view"
+              value={mode}
+              choices={tabs.map((t) => [t.value, t.label])}
+              onChange={tab}
+            />
+          </div>
+          <small>{dates.invalid ? '' : periodLabel(dates.current) + ' · UTC'}</small>
+        </div>
+        <div className="pcx-analysis-body" key={JSON.stringify([selection, query, mode])}>
+          {dates.invalid ? (
+            <div role="alert" className="pcx-panel pcx-content">
+              Choose a start date on or before the end date.
+            </div>
+          ) : mode === 'flow' ? (
+            <MergeFlow {...panels} />
+          ) : mode === 'reviews' ? (
+            <ReviewQueue {...panels} />
+          ) : mode === 'brief' ? (
+            <Brief {...panels} />
+          ) : mode === 'context' ? (
+            <Context {...panels} />
+          ) : pullView ? (
+            <>
+              <PullOverview {...panels} map={map} />
+              {pulls.length > 0 && (
+                <small>
+                  Feature distribution counts file changes in linked commits, grouped by folder.{' '}
+                  {coverage}
+                </small>
+              )}
+              {sources.length > 0 && (
+                <>
+                  <div className="pcx-duo">
+                    {rankings}
+                    {people}
+                  </div>
+                  {evidence}
+                </>
+              )}
+            </>
+          ) : !commits.length ? (
+            <Missing query={query} />
+          ) : (
+            <>
+              {metrics}
+              {mode === 'map' ? (
+                <div className="pcx-duo">
+                  {map}
+                  {rankings}
+                </div>
+              ) : (
+                <>
+                  <div className="pcx-duo">
+                    {plot}
+                    {map}
+                  </div>
+                  <div className="pcx-duo">
+                    {rankings}
+                    {people}
+                  </div>
+                </>
+              )}
+              {evidence}
+            </>
+          )}
+        </div>
       </div>
     </div>
   )

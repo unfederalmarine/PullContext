@@ -1,0 +1,105 @@
+.pcx-reports .pcx-side > div > button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  font-size: 13px;
+  padding: 8px 9px;
+}
+.pcx-reports .pcx-side input {
+  min-width: 0;
+}
+.pcx-reports .pcx-side {
+  gap: 1px;
+}
+.pcx-reports .pcx-side .pcx-group-label {
+  padding: 11px 8px 5px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.pcx-reports .pcx-side > div:first-of-type .pcx-group-label {
+  padding-top: 0;
+}
+.pcx-reports .pcx-report input[type='search'] {
+  width: min(100%, 420px);
+  cursor: text;
+}
+.pcx-reports .pcx-completion {
+  width: 100%;
+  max-width: none;
+  margin-block: 16px;
+}
+.pcx-reports input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  accent-color: var(--pcx-blue);
+}
+.pcx-reports .pcx-filter .pcx-condition {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 32px;
+}
+.pcx-reports .pcx-evidence {
+  display: block;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.pcx-reports .pcx-evidence:hover strong {
+  color: var(--pcx-blue);
+}
+.pcx-reports summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.pcx-reports .pcx-content > code {
+  display: block;
+  background: var(--pcx-low);
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  margin-block: 10px;
+}
+.pcx-reports .pcx-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pcx-reports .pcx-stats .pcx-metric > div {
+  display: block;
+}
+.pcx-reports .pcx-stats b {
+  font-size: 20px;
+  white-space: normal;
+}
+@container pcx (max-width:1040px) {
+  .pcx-reports .pcx-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media print {
+  body:has(.pcx-reports)
+    :is(.ui-as-side, .pcx-side, .pcx-mobile, .pcx-heading button, .ls-mobile-head) {
+    display: none;
+  }
+  body:has(.pcx-reports),
+  body:has(.pcx-reports) :is(#root, .app, .ui-as-main, .pcx, .pcx-scroll, .pcx-report) {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    max-height: none !important;
+    container-type: normal !important;
+  }
+  .pcx-report .pcx-row {
+    break-inside: avoid;
+  }
+}
+@container pcx (max-width:540px) {
+  .pcx-reports .pcx-heading > .pcx-grow {
+    flex-basis: 100%;
+  }
+  .pcx-reports .pcx-heading > .pcx-grow > h2 {
+    font-size: 19px;
+  }
+  .pcx-reports .pcx-heading {
+    row-gap: 6px;
+  }
+}

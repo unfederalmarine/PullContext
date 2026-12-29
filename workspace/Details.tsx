@@ -19,7 +19,13 @@ import {
   type Request,
   type Entry,
 } from './data'
+import { changes } from '../worktree/model'
+import { BranchControls } from './BranchControls'
 import { Portrait } from '../Portrait'
+import { useBookmarks } from './bookmarks'
+import { BookmarkButton, PriorityButton, ReviewTools } from '../views/ReviewTools'
+import { PullBrief } from '../views/PullBrief'
+
 import plane from '../brand/plane.png'
 
 export type Panel =
@@ -70,12 +76,26 @@ function Credits() {
 function Branches({ onCommit }: Action) {
   const [index, select] = useState(0)
   const branch = data.branches[index]
+  const [against, compare] = useState('')
+  const base = data.branches.find((b) => b.name === against && b.name !== branch.name)
   const ids = reachable(branch.id)
+  const excluded = base && reachable(base.id)
+  const selected = data.commits.filter((c) => ids.has(c.id) && !excluded?.has(c.id))
+  const shared = ids.size - selected.length
+  const totals = base && changes(selected)
   return (
     <>
+      <BranchControls />
       <label>
         History for{' '}
-        <select aria-label="Branch" value={index} onChange={(e) => select(+e.target.value)}>
+        <select
+          aria-label="Branch"
+          value={index}
+          onChange={(e) => {
+            select(+e.target.value)
+            compare('')
+          }}
+        >
           {data.branches.map((b, i) => (
             <option key={b.name} value={i}>
               {b.name}
@@ -84,15 +104,45 @@ function Branches({ onCommit }: Action) {
           ))}
         </select>
       </label>
+      {data.branches.length > 1 && (
+        <label>
+          Compare with{' '}
+          <select
+            aria-label="Compare with"
+            value={against}
+            onChange={(e) => compare(e.target.value)}
+          >
+            <option value="">Full history</option>
+            {data.branches
+              .filter((b) => b !== branch)
+              .map((b) => (
+                <option key={b.name} value={b.name}>
+                  {b.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      {base && totals && (
+        <div className="ls-compare">
+          <strong>
+            {selected.length} unique to {branch.name} · {shared} shared
+          </strong>
+          <small>
+            {totals.files.length} files touched · +{totals.added} −{totals.removed} across these
+            commits
+          </small>
+          {!shared && <small>No common ancestor in this snapshot.</small>}
+          <small>Only loaded history counts. Merge diffs are excluded.</small>
+        </div>
+      )}
       <p>
-        {ids.size} commits in this snapshot
+        {selected.length} {selected.length === 1 ? 'commit' : 'commits'} in this snapshot
         {data.excluded ? ' · ' + data.excluded + ' branches outside the history window' : ''}
       </p>
-      {data.commits
-        .filter((c) => ids.has(c.id))
-        .map((c) => (
-          <CommitRow key={c.id} id={c.id} onCommit={onCommit} />
-        ))}
+      {selected.map((c) => (
+        <CommitRow key={c.id} id={c.id} onCommit={onCommit} />
+      ))}
     </>
   )
 }
@@ -113,6 +163,7 @@ export function Details({ panel, inspect, onCommit, onFile, onPull, back, close 
     ref.current!.scrollTop = 0
     ref.current!.focus()
   }, [panel])
+  const saved = useBookmarks()
   const p = panel.kind === 'pull' ? byNumber.get(panel.number) : null
   const c = panel.kind === 'commit' ? byId.get(panel.id) : null
   const title = {
@@ -140,6 +191,12 @@ export function Details({ panel, inspect, onCommit, onFile, onPull, back, close 
             <IconButton label="Previous detail" size="sm" onClick={back} icon={<ArrowLeft />} />
           )}
           <strong id="ls-title">{panel.kind === 'group' ? panel.label : title}</strong>
+          {p && (
+            <>
+              <PriorityButton number={p.number} />
+              <BookmarkButton number={p.number} />
+            </>
+          )}
           <IconButton label="Close details" size="sm" icon={<X />} onClick={close} />
         </header>
         <section>
@@ -169,7 +226,20 @@ export function Details({ panel, inspect, onCommit, onFile, onPull, back, close 
           )}
           {panel.kind === 'credits' && <Credits />}
           {panel.kind === 'branches' && <Branches onCommit={onCommit} onPull={onPull} />}
+          {panel.kind === 'group' && panel.label === 'Bookmarks' && (
+            <>
+              {panel.rows
+                .filter((r) => saved.includes(r.number))
+                .map((r) => (
+                  <PullRow key={r.number} n={r.number} onPull={onPull} />
+                ))}
+              {!panel.rows.some((r) => saved.includes(r.number)) && (
+                <p>Bookmark a pull request to find it here.</p>
+              )}
+            </>
+          )}
           {panel.kind === 'group' &&
+            panel.label !== 'Bookmarks' &&
             (panel.rows.length ? (
               panel.rows.map((r) => <PullRow key={r.number} n={r.number} onPull={onPull} />)
             ) : (
@@ -196,28 +266,13 @@ export function Details({ panel, inspect, onCommit, onFile, onPull, back, close 
               <h2>
                 #{p.number} {p.title}
               </h2>
-              <p>
-                {p.branch} · {p.state} · {date(p.openedAt)}
-              </p>
-              <h3>
-                Review ·{' '}
-                {
-                  { approved: 'Approved', changes: 'Changes requested', waiting: 'Waiting' }[
-                    p.review
-                  ]
-                }
-              </h3>
-              {p.checks.map((check, i) => (
-                <div className="ls-row" key={i}>
-                  <span>{check.name}</span>
-                  <strong className={'ls-' + check.status}>{check.status}</strong>
-                </div>
-              ))}
-              {!p.checks.length && <p>No checks imported.</p>}
-              <h3>Commits · {p.commits.length}</h3>
-              {p.commits.map((id) => (
-                <CommitRow key={id} id={id} onCommit={onCommit} />
-              ))}
+              <ReviewTools pull={p} key={p.number}>
+                <PullBrief pull={p} onPull={onPull} onFile={onFile} />
+                <h3>Commits · {p.commits.length}</h3>
+                {p.commits.map((id) => (
+                  <CommitRow key={id} id={id} onCommit={onCommit} />
+                ))}
+              </ReviewTools>
             </>
           )}
           {c && (

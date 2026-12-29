@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { Display } from './workspace/display'
 import symbol1 from './brand/people/maya.png'
 import symbol2 from './brand/people/jonas.png'
 import symbol3 from './brand/people/leo.png'
@@ -15,11 +17,14 @@ export function Portrait({
   size?: number
   demo?: boolean
 }) {
-  const index = names.indexOf(name)
+  const style = useContext(Display)
+  const custom = style.avatars.get(name)
+  const index = custom ?? (style.initials || !demo ? -1 : names.indexOf(name))
   const tone =
     accents[Array.from(name).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % accents.length, 0)]
   const shape = { width: size, height: size, borderRadius: '50%', flexShrink: 0 }
-  if (demo && index !== -1) return <img src={examples[index]} style={shape} alt="" />
+  if (index >= 0 && index < examples.length)
+    return <img src={examples[index]} style={shape} alt="" />
   const letters = name
     .trim()
     .split(/\s+/)
